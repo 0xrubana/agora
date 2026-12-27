@@ -1,6 +1,6 @@
 //! `/v1/users`: pengelolaan pengguna oleh admin sistem, terbatas pada organisasinya.
 
-use agora_iam::{CreatedUser, NewUser, Scope, UpdateUser, User, UserPage};
+use agora_iam::{CreatedUser, NewUser, Role, Scope, UpdateUser, User, UserPage};
 use axum::{
     Json,
     extract::{Path, Query, State},
@@ -23,6 +23,20 @@ pub fn router() -> OpenApiRouter<AppState> {
         .routes(routes!(detail, update))
         .routes(routes!(reset_password))
         .routes(routes!(scopes, set_scopes))
+}
+
+/// Peran superadmin hanya bisa diberikan oleh superadmin.
+fn protect(admin: &User, roles: &[Role]) -> Result<(), ApiError> {
+    if roles.contains(&Role::Superadmin) && !admin.is_superadmin() {
+        return Err(ApiError::Forbidden);
+    }
+    Ok(())
+}
+
+/// Akun superadmin hanya bisa diubah oleh superadmin.
+async fn protect_account(state: &AppState, admin: &User, id: Uuid) -> Result<(), ApiError> {
+    let user = agora_iam::get_user(&state.cx.db, admin.org_id, id).await?;
+    protect(admin, &user.roles)
 }
 
 #[derive(Deserialize, IntoParams)]
@@ -65,6 +79,7 @@ pub async fn create(
     Admin(admin): Admin,
     Json(body): Json<NewUser>,
 ) -> Result<(StatusCode, Json<CreatedUser>), ApiError> {
+    protect(&admin, &body.roles)?;
     let created = agora_iam::create_user(&state.cx.db, admin.org_id, body).await?;
     Ok((StatusCode::CREATED, Json(created)))
 }
@@ -101,6 +116,8 @@ pub async fn update(
     Path(id): Path<Uuid>,
     Json(body): Json<UpdateUser>,
 ) -> Result<Json<User>, ApiError> {
+    protect(&admin, &body.roles)?;
+    protect_account(&state, &admin, id).await?;
     Ok(Json(
         agora_iam::update_user(&state.cx.db, admin.org_id, id, body).await?,
     ))
@@ -119,6 +136,7 @@ pub async fn reset_password(
     Admin(admin): Admin,
     Path(id): Path<Uuid>,
 ) -> Result<Json<CreatedUser>, ApiError> {
+    protect_account(&state, &admin, id).await?;
     Ok(Json(
         agora_iam::reset_password(&state.cx.db, &admin, id).await?,
     ))

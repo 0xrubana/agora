@@ -36,7 +36,6 @@ cargo install wasm-bindgen-cli --locked   # versinya harus sama dengan wasm-bind
 npm install
 cp .env.example .env                      # lalu isi AGORA_KEY
 docker compose -f deploy/compose.yaml up -d
-cargo run -p agora-api -- buat-admin nama@instansi.go.id "Nama Lengkap"
 ```
 
 Lalu jalankan di tiga terminal:
@@ -47,7 +46,28 @@ npm run dev:web             # http://localhost:5190, untuk petugas dan pengelola
 npm run dev:cawi            # http://localhost:5191, untuk responden
 ```
 
-`buat-admin` mencetak kata sandi sementara yang wajib diganti saat pertama masuk. Pengguna lain dibuat lewat menu Pengguna. Perintah ini juga jalan keluar bila tidak ada admin yang bisa masuk: buat admin baru dengan email lain.
+### Akun bawaan
+
+Saat basis data masih kosong, `agora-api` membuat satu akun untuk setiap peran:
+
+| Email | Peran |
+|---|---|
+| `superadmin@agora.local` | Semua peran, di semua kegiatan dan wilayah |
+| `admin@agora.local` | Admin sistem |
+| `manajer@agora.local` | Manajer kegiatan |
+| `perancang@agora.local` | Perancang kuesioner |
+| `metodolog@agora.local` | Metodolog |
+| `pengawas@agora.local` | Pengawas |
+| `petugas@agora.local` | Petugas |
+| `analis@agora.local` | Analis |
+
+Semuanya memakai kata sandi dari `AGORA_SANDI_AWAL`, minimal 10 karakter. Bila variabel itu kosong, kata sandinya acak, tercetak sekali di terminal, dan wajib diganti saat pertama masuk. Untuk pemakaian sungguhan, biarkan kosong, lalu ganti emailnya atau nonaktifkan akun yang tidak dipakai.
+
+Superadmin tetap tunduk pada pemisahan tugas: ia tidak bisa memeriksa dokumen yang diisinya sendiri atau memutuskan permintaannya sendiri. Bila tidak ada pengelola yang bisa masuk, buat superadmin baru:
+
+```sh
+cargo run -p agora-api -- buat-admin nama@instansi.go.id "Nama Lengkap"
+```
 
 `agora-api` membaca `.env`, menjalankan migrasi, dan menjalankan pekerja latar (email, ekspor, pola isian) saat mulai.
 
@@ -66,6 +86,7 @@ npm run dev:cawi            # http://localhost:5191, untuk responden
 | Variabel | Dipakai | Guna |
 |---|---|---|
 | `AGORA_KEY` | API, pekerja | Kunci enkripsi identitas, 64 digit heksadesimal |
+| `AGORA_SANDI_AWAL` | API | Kata sandi akun bawaan, khusus percobaan |
 | `AGORA_SMTP_URL`, `AGORA_EMAIL_FROM` | API, pekerja | Pengiriman email |
 | `DATABASE_URL` | API, pekerja | Pemilik basis data. Dipakai untuk migrasi, lalu setiap koneksi berpindah ke peran `agora_app` yang dibatasi per organisasi |
 | `AGORA_WORKER=off` | API | Bila `agora-worker` dijalankan sebagai proses sendiri |

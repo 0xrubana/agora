@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT EXISTS (\n               SELECT 1 FROM iam.user_account u JOIN iam.role_grant g ON g.user_id = u.id\n               WHERE u.org_id = $1 AND u.active AND g.role IN ('superadmin', 'admin_sistem')\n           ) AS \"exists!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "exists!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "abd9a48567bb6f0fb6c7bc488aa44b57e6fc4dbb1913e2e2d7fd6aadca4edd35"
+}

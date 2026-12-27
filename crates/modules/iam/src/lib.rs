@@ -19,8 +19,8 @@ pub use two_factor::{
     set_org_settings, verify_two_factor,
 };
 pub use users::{
-    CreatedUser, NewUser, UpdateUser, UserPage, create_admin, create_user, get_user, list_users,
-    reset_password, update_user, user_names,
+    CreatedUser, NewUser, UpdateUser, UserPage, create_admin, create_defaults, create_user,
+    get_user, list_users, reset_password, update_user, user_names,
 };
 pub use vault::{Vault, random_digits, random_token};
 
@@ -31,6 +31,8 @@ use uuid::Uuid;
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum Role {
+    /// Memiliki semua peran lain, tanpa batasan kegiatan atau wilayah.
+    Superadmin,
     AdminSistem,
     ManajerKegiatan,
     PerancangKuesioner,
@@ -41,7 +43,8 @@ pub enum Role {
 }
 
 impl Role {
-    const ALL: [Role; 7] = [
+    const ALL: [Role; 8] = [
+        Role::Superadmin,
         Role::AdminSistem,
         Role::ManajerKegiatan,
         Role::PerancangKuesioner,
@@ -58,6 +61,7 @@ impl Role {
     /// Nama di basis data; sama dengan bentuk JSON.
     fn as_str(self) -> &'static str {
         match self {
+            Role::Superadmin => "superadmin",
             Role::AdminSistem => "admin_sistem",
             Role::ManajerKegiatan => "manajer_kegiatan",
             Role::PerancangKuesioner => "perancang_kuesioner",
@@ -82,7 +86,11 @@ pub struct User {
 
 impl User {
     pub fn has_role(&self, role: Role) -> bool {
-        self.roles.contains(&role)
+        self.is_superadmin() || self.roles.contains(&role)
+    }
+
+    pub fn is_superadmin(&self) -> bool {
+        self.roles.contains(&Role::Superadmin)
     }
 }
 

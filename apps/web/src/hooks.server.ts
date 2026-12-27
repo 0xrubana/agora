@@ -2,6 +2,7 @@ import { error, redirect } from '@sveltejs/kit';
 import type { Handle } from '@sveltejs/kit/hooks';
 import { createApiClient } from '@agora/api-client';
 import { AGORA_API_URL } from '$app/env/private';
+import { effectiveRoles } from '#lib/roles.ts';
 import { clearSession, readToken } from '#lib/server/session.ts';
 
 const NEXT_STEP = { kode: '/kode', ganti_sandi: '/ganti-sandi', aktifkan_dua_faktor: '/dua-faktor' } as const;
@@ -16,7 +17,7 @@ export const handle: Handle = async ({ event, resolve }) => {
 
 	if (token) {
 		const me = await event.locals.api.GET('/v1/auth/me').catch(() => null);
-		if (me?.data) event.locals.user = me.data;
+		if (me?.data) event.locals.user = { ...me.data, roles: effectiveRoles(me.data.roles) };
 		else if (me?.response.status === 401) clearSession(event.cookies);
 		else error(503, 'Server AGORA tidak bisa dihubungi. Coba lagi sebentar.');
 	}

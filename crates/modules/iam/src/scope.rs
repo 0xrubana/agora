@@ -73,6 +73,9 @@ pub async fn set_scopes(cx: &Cx, org_id: Uuid, user_id: Uuid, scopes: Vec<Scope>
 /// Awalan kode wilayah yang boleh dilihat di satu kegiatan, gabungan dari `roles` yang
 /// dimiliki pengguna. Awalan kosong berarti semua wilayah. Galat bila tidak ada satu pun.
 pub async fn reach(cx: &Cx, user: &User, roles: &[Role], campaign: Uuid) -> Result<Vec<String>> {
+    if user.is_superadmin() {
+        return Ok(vec![String::new()]);
+    }
     let scopes = list_scopes(cx, user.org_id, user.id).await?;
     let mut prefixes = vec![];
     for role in roles.iter().filter(|r| user.has_role(**r)) {
@@ -93,6 +96,9 @@ pub async fn reach(cx: &Cx, user: &User, roles: &[Role], campaign: Uuid) -> Resu
 
 /// Kegiatan yang boleh dilihat; `None` berarti semua.
 pub async fn visible_campaigns(cx: &Cx, user: &User, roles: &[Role]) -> Result<Option<Vec<Uuid>>> {
+    if user.is_superadmin() {
+        return Ok(None);
+    }
     let scopes = list_scopes(cx, user.org_id, user.id).await?;
     let mut ids = vec![];
     for role in roles.iter().filter(|r| user.has_role(**r)) {

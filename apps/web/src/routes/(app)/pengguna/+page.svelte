@@ -1,7 +1,7 @@
 <script lang="ts">
 	import Empty from '#lib/components/Empty.svelte';
 	import PageHead from '#lib/components/PageHead.svelte';
-	import { roleLabel } from '#lib/roles.ts';
+	import { roleNames } from '#lib/roles.ts';
 	let { data } = $props();
 	const link = (page: number) => `/pengguna?${new URLSearchParams({ q: data.q, hal: String(page) })}`;
 </script>
@@ -22,7 +22,7 @@
 					<tr>
 						<td><a class="link" href="/pengguna/{user.id}">{user.name}</a></td>
 						<td>{user.email}</td>
-						<td>{user.roles.map(roleLabel).join(', ') || 'Belum ada'}</td>
+						<td>{roleNames(user.roles) || 'Belum ada'}</td>
 						<td>
 							{#if !user.active}<span class="badge">Nonaktif</span>
 							{:else if user.must_change_password}<span class="badge badge-notice">Sandi sementara</span>

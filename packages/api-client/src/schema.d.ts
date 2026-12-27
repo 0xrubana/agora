@@ -2542,7 +2542,7 @@ export interface components {
             variable_id: string;
         };
         /** @enum {string} */
-        Role: "admin_sistem" | "manajer_kegiatan" | "perancang_kuesioner" | "metodolog" | "pengawas" | "petugas" | "analis";
+        Role: "superadmin" | "admin_sistem" | "manajer_kegiatan" | "perancang_kuesioner" | "metodolog" | "pengawas" | "petugas" | "analis";
         /** @enum {string} */
         SampleTarget: "blok" | "unit";
         SampleUnit: {

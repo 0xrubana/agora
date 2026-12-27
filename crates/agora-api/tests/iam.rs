@@ -72,7 +72,14 @@ async fn percobaan_masuk_dibatasi(db: PgPool) {
 #[sqlx::test(migrator = "agora_api::MIGRATOR")]
 async fn sandi_sementara_wajib_diganti(db: PgPool) {
     let c = Client::new(db);
-    let admin = agora_iam::create_admin(&c.db, "A", "admin@a.id", "Admin").await;
+    let admin = agora_iam::create_admin(
+        &c.db,
+        "A",
+        "admin@a.id",
+        "Admin",
+        agora_iam::Role::AdminSistem,
+    )
+    .await;
     let temporary = admin.unwrap().temporary_password;
     let token = c.token("admin@a.id", &temporary).await;
     let other = c.token("admin@a.id", &temporary).await;
@@ -196,4 +203,67 @@ async fn organisasi_lain_tidak_terlihat(db: PgPool) {
         let (status, _) = c.call(method, &path, &a, body).await;
         assert_eq!(status, StatusCode::NOT_FOUND, "{method}");
     }
+}
+
+#[sqlx::test(migrator = "agora_api::MIGRATOR")]
+async fn akun_bawaan_dan_superadmin(db: PgPool) {
+    use agora_api::seed::{ACCOUNTS, default_accounts};
+    use agora_iam::tenant::system;
+
+    let c = Client::new(db);
+    let weak = system(default_accounts(&c.cx, Some("pendek"))).await;
+    assert!(weak.is_err());
+    let made = system(default_accounts(&c.cx, Some("sandi untuk uji"))).await;
+    assert_eq!(made.unwrap().as_deref(), Some("sandi untuk uji"));
+    let again = system(default_accounts(&c.cx, Some("sandi yang lain"))).await;
+    assert_eq!(again.unwrap(), None, "tidak menimpa pengguna yang ada");
+
+    // Setiap akun bisa langsung dipakai.
+    let mut tokens = vec![];
+    for (email, ..) in ACCOUNTS {
+        let token = c.token(email, "sandi untuk uji").await;
+        let me = c.ok("GET", "/v1/auth/me", &token, Value::Null).await;
+        assert_eq!(me["needs"], Value::Null, "{me}");
+        tokens.push((token, me["id"].as_str().unwrap().to_owned()));
+    }
+    let [(root, root_id), (admin, admin_id), ..] = &tokens[..] else {
+        panic!()
+    };
+
+    // Superadmin menembus peran apa pun; admin sistem tidak.
+    for path in [
+        "/v1/forms",
+        "/v1/workers",
+        "/v1/campaigns",
+        "/v1/me/responses",
+        "/v1/users",
+    ] {
+        c.ok("GET", path, root, Value::Null).await;
+    }
+    let (status, _) = c.call("GET", "/v1/workers", admin, Value::Null).await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    let workers = c.ok("GET", "/v1/workers", root, Value::Null).await;
+    assert_eq!(workers.as_array().unwrap().len(), 2, "{workers}");
+
+    // Admin sistem tidak bisa mengangkat diri atau mengambil alih superadmin.
+    let body = json!({ "email": "admin@agora.local", "name": "A", "active": true, "roles": ["superadmin"] });
+    for (method, path, body) in [
+        ("PUT", format!("/v1/users/{admin_id}"), body.clone()),
+        (
+            "PUT",
+            format!("/v1/users/{root_id}"),
+            json!({ "email": "x@y.id", "name": "X", "active": false, "roles": [] }),
+        ),
+        ("POST", format!("/v1/users/{root_id}/password"), Value::Null),
+        (
+            "POST",
+            "/v1/users".to_owned(),
+            json!({ "email": "z@y.id", "name": "Z", "roles": ["superadmin"] }),
+        ),
+    ] {
+        let (status, _) = c.call(method, &path, admin, body).await;
+        assert_eq!(status, StatusCode::FORBIDDEN, "{method} {path}");
+    }
+    c.ok("PUT", &format!("/v1/users/{admin_id}"), root, body)
+        .await;
 }

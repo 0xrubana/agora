@@ -20,7 +20,7 @@
 		<div><button class="btn btn-primary">Simpan perubahan</button></div>
 	</form>
 
-	<Scopes scopes={data.scopes} roles={data.user.roles} campaigns={data.campaigns} />
+	{#if !data.user.roles.includes('superadmin')}<Scopes scopes={data.scopes} roles={data.user.roles} campaigns={data.campaigns} />{/if}
 
 	{#if data.user.id === data.me.id}
 		<p class="mt-5">Ini akun Anda sendiri. <a class="link" href="/ganti-sandi">Ganti kata sandi</a></p>

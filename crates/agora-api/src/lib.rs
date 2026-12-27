@@ -14,6 +14,7 @@ mod quality;
 mod regions;
 mod responses;
 mod samples;
+pub mod seed;
 mod sync;
 mod users;
 mod workforce;

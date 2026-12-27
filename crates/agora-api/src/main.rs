@@ -1,5 +1,5 @@
-use agora_api::{AppState, MIGRATOR, app, openapi};
-use agora_iam::{Vault, tenant};
+use agora_api::{AppState, MIGRATOR, app, openapi, seed};
+use agora_iam::{Role, Vault, tenant};
 use sqlx::{
     Connection,
     postgres::{PgConnectOptions, PgConnection},
@@ -61,14 +61,41 @@ async fn create_admin(
     org: &str,
 ) -> Result<(), Box<dyn std::error::Error>> {
     let state = connect().await?;
-    let created = tenant::system(agora_iam::create_admin(&state.cx.db, org, email, name)).await?;
-    println!("Admin dibuat: {}", created.user.email);
+    let created = tenant::system(agora_iam::create_admin(
+        &state.cx.db,
+        org,
+        email,
+        name,
+        Role::Superadmin,
+    ))
+    .await?;
+    println!("Superadmin dibuat: {}", created.user.email);
     println!("Kata sandi sementara: {}", created.temporary_password);
+    Ok(())
+}
+
+async fn default_accounts(state: &AppState) -> Result<(), Box<dyn std::error::Error>> {
+    let chosen = std::env::var("AGORA_SANDI_AWAL")
+        .ok()
+        .filter(|p| !p.is_empty());
+    let made = tenant::system(seed::default_accounts(&state.cx, chosen.as_deref())).await?;
+    let Some(password) = made else { return Ok(()) };
+    println!("Basis data masih kosong, jadi akun bawaan dibuat:");
+    for (email, name, _) in seed::ACCOUNTS {
+        println!("  {email:<24} {name}");
+    }
+    match chosen {
+        Some(_) => {
+            println!("Kata sandinya sesuai AGORA_SANDI_AWAL. Ganti sebelum dipakai sungguhan.")
+        }
+        None => println!("Kata sandi sementara untuk semuanya: {password}"),
+    }
     Ok(())
 }
 
 async fn serve() -> Result<(), Box<dyn std::error::Error>> {
     let state = connect().await?;
+    default_accounts(&state).await?;
     let addr = std::env::var("AGORA_API_ADDR").unwrap_or_else(|_| "127.0.0.1:8080".into());
     let listener = tokio::net::TcpListener::bind(&addr).await?;
     println!("agora-api: http://{}", listener.local_addr()?);

@@ -4,7 +4,7 @@
 	import Field from '#lib/components/Field.svelte';
 	import FormModal from '#lib/components/FormModal.svelte';
 	import PageHead from '#lib/components/PageHead.svelte';
-	import { roleLabel } from '#lib/roles.ts';
+	import { roleNames } from '#lib/roles.ts';
 	let { data, form } = $props();
 </script>
 
@@ -14,7 +14,7 @@
 	<section class="card">
 		<h2>{data.me.name}</h2>
 		<p class="text-muted">{data.me.email}</p>
-		<p class="mt-2">{data.me.roles.map(roleLabel).join(', ') || 'Belum punya peran'}</p>
+		<p class="mt-2">{roleNames(data.me.roles) || 'Belum punya peran'}</p>
 	</section>
 	<section class="card flex flex-wrap items-center justify-between gap-4">
 		<div><h2>Kata sandi</h2><p class="mt-1 text-muted">Menggantinya mengeluarkan Anda dari perangkat lain.</p></div>

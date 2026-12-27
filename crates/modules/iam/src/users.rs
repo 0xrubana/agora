@@ -1,5 +1,5 @@
 use serde::{Deserialize, Serialize};
-use sqlx::{PgConnection, PgPool};
+use sqlx::{PgConnection, PgExecutor, PgPool};
 use utoipa::ToSchema;
 use uuid::Uuid;
 
@@ -126,32 +126,40 @@ async fn set_roles(conn: &mut PgConnection, user_id: Uuid, roles: &[Role]) -> Re
 }
 
 pub async fn create_user(db: &PgPool, org_id: Uuid, new: NewUser) -> Result<CreatedUser, IamError> {
-    let email = normalize_email(&new.email)?;
-    let name = clean_name(&new.name)?;
     let temporary_password = password::temporary()?;
     let hash = password::hash(temporary_password.clone()).await?;
-
-    let id = Uuid::now_v7();
     let mut tx = db.begin().await?;
-    sqlx::query!(
-        "INSERT INTO iam.user_account (id, org_id, email, name, password_hash)
-         VALUES ($1, $2, $3, $4, $5)",
-        id,
-        org_id,
-        email,
-        name,
-        hash
-    )
-    .execute(&mut *tx)
-    .await
-    .map_err(email_taken)?;
-    set_roles(&mut tx, id, &new.roles).await?;
-    let user = fetch(&mut tx, org_id, id).await?;
+    let user = insert(&mut tx, org_id, &new, &hash, true).await?;
     tx.commit().await?;
     Ok(CreatedUser {
         user,
         temporary_password,
     })
+}
+
+async fn insert(
+    conn: &mut PgConnection,
+    org_id: Uuid,
+    new: &NewUser,
+    hash: &str,
+    must_change_password: bool,
+) -> Result<User, IamError> {
+    let id = Uuid::now_v7();
+    sqlx::query!(
+        "INSERT INTO iam.user_account (id, org_id, email, name, password_hash, must_change_password)
+         VALUES ($1, $2, $3, $4, $5, $6)",
+        id,
+        org_id,
+        normalize_email(&new.email)?,
+        clean_name(&new.name)?,
+        hash,
+        must_change_password
+    )
+    .execute(&mut *conn)
+    .await
+    .map_err(email_taken)?;
+    set_roles(&mut *conn, id, &new.roles).await?;
+    fetch(conn, org_id, id).await
 }
 
 pub async fn update_user(
@@ -193,7 +201,7 @@ pub async fn update_user(
     let has_admin = sqlx::query_scalar!(
         r#"SELECT EXISTS (
                SELECT 1 FROM iam.user_account u JOIN iam.role_grant g ON g.user_id = u.id
-               WHERE u.org_id = $1 AND u.active AND g.role = 'admin_sistem'
+               WHERE u.org_id = $1 AND u.active AND g.role IN ('superadmin', 'admin_sistem')
            ) AS "exists!""#,
         org_id
     )
@@ -242,26 +250,70 @@ pub async fn reset_password(db: &PgPool, actor: &User, id: Uuid) -> Result<Creat
     })
 }
 
-/// Untuk pemasangan awal: membuat admin sistem, beserta organisasinya bila belum ada.
+async fn ensure_org(db: impl PgExecutor<'_>, name: &str) -> Result<Uuid, IamError> {
+    Ok(sqlx::query_scalar!(
+        "INSERT INTO iam.org (id, name) VALUES ($1, $2)
+         ON CONFLICT (name) DO UPDATE SET name = excluded.name
+         RETURNING id",
+        Uuid::now_v7(),
+        clean_name(name)?
+    )
+    .fetch_one(db)
+    .await?)
+}
+
+/// Mengisi basis data yang belum punya pengguna sama sekali; `None` bila sudah ada.
+/// Semua akun memakai kata sandi yang sama, yang dikembalikan bersama akunnya.
+///
+/// Tanpa `password`, kata sandinya acak dan wajib diganti saat pertama masuk.
+pub async fn create_defaults(
+    db: &PgPool,
+    org_name: &str,
+    accounts: Vec<NewUser>,
+    password: Option<&str>,
+) -> Result<Option<(Vec<User>, String)>, IamError> {
+    let mut tx = db.begin().await?;
+    // Dua server yang mulai bersamaan tidak boleh mengisi dua kali.
+    sqlx::query!("SELECT pg_advisory_xact_lock(hashtextextended('akun bawaan', 0))")
+        .execute(&mut *tx)
+        .await?;
+    let filled =
+        sqlx::query_scalar!(r#"SELECT EXISTS (SELECT 1 FROM iam.user_account) AS "exists!""#)
+            .fetch_one(&mut *tx)
+            .await?;
+    if filled {
+        return Ok(None);
+    }
+    let chosen = match password {
+        Some(password) => {
+            password::check_strength(password)?;
+            password.to_owned()
+        }
+        None => password::temporary()?,
+    };
+    let org_id = ensure_org(&mut *tx, org_name).await?;
+    let mut users = vec![];
+    for new in &accounts {
+        let hash = password::hash(chosen.clone()).await?;
+        users.push(insert(&mut tx, org_id, new, &hash, password.is_none()).await?);
+    }
+    tx.commit().await?;
+    Ok(Some((users, chosen)))
+}
+
+/// Membuat pengelola pertama dari baris perintah, beserta organisasinya bila belum ada.
 pub async fn create_admin(
     db: &PgPool,
     org_name: &str,
     email: &str,
     name: &str,
+    role: Role,
 ) -> Result<CreatedUser, IamError> {
-    let org_id = sqlx::query_scalar!(
-        "INSERT INTO iam.org (id, name) VALUES ($1, $2)
-         ON CONFLICT (name) DO UPDATE SET name = excluded.name
-         RETURNING id",
-        Uuid::now_v7(),
-        clean_name(org_name)?
-    )
-    .fetch_one(db)
-    .await?;
+    let org_id = ensure_org(db, org_name).await?;
     let new = NewUser {
         email: email.to_owned(),
         name: name.to_owned(),
-        roles: vec![Role::AdminSistem],
+        roles: vec![role],
     };
     create_user(db, org_id, new).await
 }

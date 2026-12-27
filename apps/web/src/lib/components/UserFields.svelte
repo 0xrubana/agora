@@ -1,9 +1,12 @@
 <script lang="ts">
 	import type { Schemas } from '@agora/api-client';
+	import { page } from '$app/state';
 	import { ROLES } from '#lib/roles.ts';
 	import Field from './Field.svelte';
 
 	let { user, isNew = false }: { user: Schemas['UpdateUser']; isNew?: boolean } = $props();
+	// Hanya superadmin yang bisa memberikan peran superadmin.
+	const roles = $derived(ROLES.filter((r) => r.id !== 'superadmin' || page.data.me?.roles.includes('superadmin')));
 </script>
 
 {#snippet option(label: string, hint: string)}
@@ -17,7 +20,7 @@
 <fieldset>
 	<legend class="label mb-1">Peran</legend>
 	<div class="grid gap-x-6 sm:grid-cols-2">
-		{#each ROLES as role (role.id)}
+		{#each roles as role (role.id)}
 			<label class="choice py-1.5">
 				<input type="checkbox" name="roles" value={role.id} checked={user.roles.includes(role.id)} />
 				{@render option(role.label, role.task)}

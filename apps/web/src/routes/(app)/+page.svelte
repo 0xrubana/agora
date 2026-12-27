@@ -7,7 +7,7 @@
 	import Progress from '#lib/components/Progress.svelte';
 	import { date, num, percent } from '#lib/format.ts';
 	import { blockStatus, docStatus } from '#lib/labels.ts';
-	import { roleLabel, type Role } from '#lib/roles.ts';
+	import { roleNames, type Role } from '#lib/roles.ts';
 	let { data } = $props();
 	const has = (...roles: Role[]) => roles.some((r) => data.me.roles.includes(r));
 	const shortcuts = $derived(
@@ -24,7 +24,7 @@
 <Alert ok={page.url.searchParams.get('sandi') === 'diganti' ? 'Kata sandi sudah diganti.' : null} />
 <PageHead
 	title={`Selamat datang, ${data.me.name}`}
-	note={data.me.roles.length ? `Peran Anda: ${data.me.roles.map(roleLabel).join(', ')}.` : 'Akun Anda belum punya peran. Hubungi admin sistem.'}
+	note={data.me.roles.length ? `Peran Anda: ${roleNames(data.me.roles)}.` : 'Akun Anda belum punya peran. Hubungi admin sistem.'}
 />
 
 {#if data.tasks || data.blocks.length}

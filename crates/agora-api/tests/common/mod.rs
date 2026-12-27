@@ -2,7 +2,7 @@
 #![allow(dead_code)] // setiap berkas uji memakai sebagian saja
 
 use agora_api::{AppState, app};
-use agora_iam::{Vault, tenant};
+use agora_iam::{Cx, Role, Vault, tenant};
 use axum::{
     Router,
     body::{Body, to_bytes},
@@ -16,17 +16,22 @@ pub const PASSWORD: &str = "sandi baru yang panjang";
 
 pub struct Client {
     app: Router,
+    pub cx: Cx,
     /// Koneksi pemilik basis data, tidak dibatasi per organisasi.
     pub db: PgPool,
 }
 
 impl Client {
     pub fn new(db: PgPool) -> Self {
-        let app = app(AppState::new(
+        let state = AppState::new(
             tenant::pool(5, (*db.connect_options()).clone()),
             Vault::new(&"0".repeat(64)).unwrap(),
-        ));
-        Client { app, db }
+        );
+        Client {
+            cx: state.cx.clone(),
+            app: app(state),
+            db,
+        }
     }
 
     pub async fn call(
@@ -81,7 +86,7 @@ impl Client {
     }
 
     pub async fn admin(&self, org: &str, email: &str) -> String {
-        let admin = agora_iam::create_admin(&self.db, org, email, "Admin").await;
+        let admin = agora_iam::create_admin(&self.db, org, email, "Admin", Role::AdminSistem).await;
         self.activate(email, &admin.unwrap().temporary_password)
             .await
     }
