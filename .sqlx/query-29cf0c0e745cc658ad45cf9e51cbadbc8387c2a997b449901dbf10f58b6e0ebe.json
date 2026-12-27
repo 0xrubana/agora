@@ -1,0 +1,46 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT c AS \"region_code!\", coalesce(b.status, 'belum') AS \"status!\", coalesce(b.note, '') AS \"note!\",\n                  (SELECT count(*) FROM listing.unit u\n                   WHERE u.campaign_id = $2 AND u.region_code = c AND u.active AND u.kind <> 'bangunan') AS \"units!\"\n           FROM unnest($3::text[]) c\n           LEFT JOIN listing.block b ON b.stage_id = $1 AND b.region_code = c ORDER BY c",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "region_code!",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "status!",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 2,
+        "name": "note!",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 3,
+        "name": "units!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "TextArray"
+      ]
+    },
+    "nullable": [
+      null,
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "29cf0c0e745cc658ad45cf9e51cbadbc8387c2a997b449901dbf10f58b6e0ebe"
+}

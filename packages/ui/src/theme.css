@@ -1,0 +1,156 @@
+/* Sistem desain AGORA. Tiap aplikasi mengimpor berkas ini dari app.css. */
+@import 'tailwindcss';
+@import '@fontsource-variable/plus-jakarta-sans';
+@source '../../form-ui/src';
+
+@theme {
+	--font-sans: 'Plus Jakarta Sans Variable', system-ui, sans-serif;
+
+	/* Empat warna dasar dan turunannya. */
+	--color-navy: #032539;
+	--color-navy-light: #0d3a54;
+	--color-teal: #1c768f;
+	--color-teal-dark: #155c70;
+	--color-teal-soft: #e0eff3;
+	--color-amber: #fa991c;
+	--color-amber-dark: #e88608;
+	--color-amber-soft: #fff0da;
+	--color-blush: #fbf3f2;
+
+	--color-ink: #032539;
+	--color-muted: #4d6472;
+	--color-line: #e8dcda;
+	--color-control: #7d8f9a;
+	--color-danger: #b42318;
+	--color-danger-soft: #fdecea;
+	--color-ok: #18703f;
+	--color-ok-soft: #e4f4ea;
+
+	/* Grafik; lolos uji buta warna bersama label angkanya. */
+	--color-chart-done: #12789a;
+	--color-chart-wait: #e88608;
+	--color-chart-back: #a3425f;
+	--color-chart-none: #7d8f9a;
+}
+
+@layer base {
+	html {
+		@apply bg-blush text-ink antialiased;
+		word-spacing: 0.1em;
+	}
+	button,
+	input,
+	select,
+	textarea {
+		word-spacing: inherit;
+	}
+	h1 {
+		@apply text-2xl leading-tight font-bold tracking-tight text-balance;
+	}
+	h2 {
+		@apply text-lg leading-snug font-bold;
+	}
+	button,
+	summary,
+	select,
+	input[type='checkbox'],
+	input[type='radio'] {
+		@apply cursor-pointer;
+	}
+	button:disabled {
+		@apply cursor-not-allowed;
+	}
+	input[type='checkbox'],
+	input[type='radio'] {
+		@apply size-4.5 shrink-0 accent-teal;
+	}
+	:focus-visible {
+		outline: 3px solid var(--color-teal);
+		outline-offset: 2px;
+	}
+	@media (prefers-reduced-motion: reduce) {
+		* {
+			transition-duration: 0s !important;
+			animation-duration: 0s !important;
+		}
+	}
+}
+
+@layer components {
+	.btn {
+		@apply inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border border-control/60 bg-white px-4 text-sm font-semibold text-ink transition-colors hover:border-teal hover:bg-teal-soft disabled:opacity-50;
+	}
+	/* Satu per layar. */
+	.btn-primary {
+		@apply border-amber bg-amber text-navy hover:border-amber-dark hover:bg-amber-dark;
+	}
+	.btn-on {
+		@apply border-teal bg-teal-soft text-teal-dark;
+	}
+	.btn-danger {
+		@apply border-danger/50 text-danger hover:border-danger hover:bg-danger-soft;
+	}
+	.link {
+		@apply font-semibold text-teal underline decoration-teal/40 underline-offset-3 hover:text-teal-dark hover:decoration-teal-dark;
+	}
+	.label {
+		@apply text-sm font-semibold;
+	}
+	.hint {
+		@apply text-sm text-muted;
+	}
+	.input {
+		@apply min-h-11 w-full rounded-lg border border-control bg-white px-3 text-base text-ink placeholder:text-muted/80 focus:border-teal disabled:border-line disabled:bg-blush disabled:text-ink disabled:opacity-100;
+	}
+	textarea.input {
+		@apply py-2;
+	}
+	.card {
+		@apply rounded-xl border border-line bg-white p-5 sm:p-6;
+	}
+	.choice {
+		@apply flex min-h-11 cursor-pointer items-center gap-3;
+	}
+	.alert {
+		@apply rounded-lg border-l-4 border-amber bg-amber-soft px-4 py-3 text-sm;
+	}
+	.alert-danger {
+		@apply border-danger bg-danger-soft text-danger;
+	}
+	.alert-ok {
+		@apply border-ok bg-ok-soft text-ok;
+	}
+	.badge {
+		@apply inline-flex items-center rounded-full bg-navy/8 px-2.5 py-0.5 text-xs font-semibold whitespace-nowrap text-ink;
+	}
+	.badge-ok {
+		@apply bg-ok-soft text-ok;
+	}
+	.badge-notice {
+		@apply bg-amber-soft text-[#7a4700];
+	}
+	.badge-info {
+		@apply bg-teal-soft text-teal-dark;
+	}
+	.badge-danger {
+		@apply bg-danger-soft text-danger;
+	}
+	.table-wrap {
+		@apply relative overflow-x-auto rounded-xl border border-line bg-white;
+	}
+	.table {
+		@apply w-full text-left text-sm;
+	}
+	.table th {
+		@apply bg-blush/60 px-4 py-3 font-semibold whitespace-nowrap text-muted;
+	}
+	.table td {
+		@apply border-t border-line px-4 py-3 align-top;
+	}
+	.table tbody tr {
+		@apply hover:bg-teal-soft/40;
+	}
+	.num {
+		@apply text-right tabular-nums;
+	}
+}

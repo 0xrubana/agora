@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO response.response\n             (id, org_id, campaign_id, stage_id, form_id, form_version, unit_id, region_code,\n              channel, counted, link_id)\n         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'tautan_generik', $9, $10)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Uuid",
+        "Uuid",
+        "Uuid",
+        "Int4",
+        "Uuid",
+        "Text",
+        "Bool",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "587361ef716ea3506c7c89764e6d946edf4517ddeca5d8946af9b74ed56fd2dc"
+}

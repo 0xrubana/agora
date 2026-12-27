@@ -1,0 +1,27 @@
+[package]
+name = "agora-iam"
+description = "M01 Akses dan organisasi: akun, peran, cakupan wilayah, sesi, perangkat"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+aes-gcm.workspace = true
+argon2.workspace = true
+csv.workspace = true
+data-encoding.workspace = true
+getrandom.workspace = true
+hmac.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha1.workspace = true
+sha2.workspace = true
+sqlx.workspace = true
+thiserror.workspace = true
+time.workspace = true
+tokio.workspace = true
+utoipa.workspace = true
+uuid.workspace = true

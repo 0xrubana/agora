@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE region.region r SET parent_code = p.code\n         FROM (SELECT c.id, (SELECT x.code FROM region.region x\n                             WHERE x.org_id = $1 AND x.valid_to IS NULL AND x.code = ANY($2)\n                               AND starts_with(c.code, x.code) AND x.code <> c.code\n                             ORDER BY length(x.code) DESC LIMIT 1) AS code\n               FROM region.region c WHERE c.org_id = $1 AND c.valid_to IS NULL) p\n         WHERE p.id = r.id AND p.code IS NOT NULL\n           AND length(p.code) > length(coalesce(r.parent_code, ''))",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "TextArray"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "2d009c88ff0b6ab6ce4a0bdf562af7294bfce0c91f8ac8c4f200ecc035507406"
+}

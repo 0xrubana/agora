@@ -1,0 +1,18 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO notify.notification (id, org_id, subject, recipient, body)\n         SELECT n.id, $1, n.subject, n.recipient, n.body\n         FROM unnest($2::uuid[], $3::text[], $4::bytea[], $5::bytea[]) AS n (id, subject, recipient, body)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "UuidArray",
+        "TextArray",
+        "ByteaArray",
+        "ByteaArray"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "0cfc4c49f8edd0840a25a2f9e2edcbdae84608d0f49cd5e56d201be6d5e670ec"
+}

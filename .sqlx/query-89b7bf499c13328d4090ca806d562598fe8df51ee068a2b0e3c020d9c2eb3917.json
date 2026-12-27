@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE response.response\n         SET status = $2, updated_at = now(),\n             submitted_at = CASE WHEN $2 = 'terkirim' THEN now() ELSE submitted_at END,\n             decided_at = CASE WHEN $2 IN ('disetujui', 'dikembalikan', 'final') THEN now() ELSE decided_at END,\n             outcome = CASE WHEN $2 IN ('dikerjakan', 'terkirim') THEN NULL ELSE outcome END\n         WHERE id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "89b7bf499c13328d4090ca806d562598fe8df51ee068a2b0e3c020d9c2eb3917"
+}

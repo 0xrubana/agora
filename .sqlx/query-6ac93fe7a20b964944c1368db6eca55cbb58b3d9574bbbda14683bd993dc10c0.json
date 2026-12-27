@@ -1,0 +1,18 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO workforce.training_result (campaign_id, worker_id, title, score, passed)\n             VALUES ($1, $2, $3, $4, $5)\n             ON CONFLICT (campaign_id, worker_id, title) DO UPDATE SET score = $4, passed = $5",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Text",
+        "Float8",
+        "Bool"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "6ac93fe7a20b964944c1368db6eca55cbb58b3d9574bbbda14683bd993dc10c0"
+}

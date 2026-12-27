@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT require_two_factor FROM iam.org WHERE id = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "require_two_factor",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "iam.org",
+            "name": "require_two_factor"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "1fa823ba2aba677861ee4aab3959eea11c7876d65ca95ff4a5f89bf34e6c67d0"
+}

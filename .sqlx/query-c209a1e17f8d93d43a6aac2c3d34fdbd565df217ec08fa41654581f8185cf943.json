@@ -1,0 +1,21 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE campaign.campaign\n         SET name = $3, notes = $4, starts_on = $5, ends_on = $6, regions = $7, thresholds = $8\n         WHERE id = $1 AND org_id = $2",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Text",
+        "Text",
+        "Date",
+        "Date",
+        "TextArray",
+        "Jsonb"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "c209a1e17f8d93d43a6aac2c3d34fdbd565df217ec08fa41654581f8185cf943"
+}

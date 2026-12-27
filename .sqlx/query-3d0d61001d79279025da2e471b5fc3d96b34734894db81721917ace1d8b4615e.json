@@ -1,0 +1,31 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE questionnaire.form_version\n         SET source = $1, revision = revision + 1, updated_by = $2, updated_at = now()\n         WHERE form_id = $3 AND number = $4\n         RETURNING revision",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "revision",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "questionnaire.form_version",
+            "name": "revision"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Uuid",
+        "Uuid",
+        "Int4"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "3d0d61001d79279025da2e471b5fc3d96b34734894db81721917ace1d8b4615e"
+}

@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO region.reference_item (list_id, code, label, position)\n         SELECT $1, c, l, n FROM unnest($2::text[], $3::text[]) WITH ORDINALITY AS t (c, l, n)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "TextArray",
+        "TextArray"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "1217a4bed9540848557cab6d42995421f3b49ea753bd83e35a4171035a050cf6"
+}

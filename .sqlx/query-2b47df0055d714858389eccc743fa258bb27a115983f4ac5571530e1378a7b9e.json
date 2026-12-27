@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT origin_id FROM quality.reinterview WHERE repeat_id = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "origin_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "quality.reinterview",
+            "name": "origin_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "2b47df0055d714858389eccc743fa258bb27a115983f4ac5571530e1378a7b9e"
+}

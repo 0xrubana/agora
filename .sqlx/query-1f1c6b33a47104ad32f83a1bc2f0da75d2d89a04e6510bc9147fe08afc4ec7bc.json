@@ -1,0 +1,25 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO listing.unit (id, org_id, campaign_id, region_code, code, kind, parent_id,\n                                       stratum, size, identity, match_key, source, created_by)\n             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, 'listing', $12)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Uuid",
+        "Text",
+        "Text",
+        "Text",
+        "Uuid",
+        "Text",
+        "Int4",
+        "Bytea",
+        "Bytea",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "1f1c6b33a47104ad32f83a1bc2f0da75d2d89a04e6510bc9147fe08afc4ec7bc"
+}

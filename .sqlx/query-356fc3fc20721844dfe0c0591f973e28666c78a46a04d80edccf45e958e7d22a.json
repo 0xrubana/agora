@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE questionnaire.form SET title = coalesce($1, title), updated_at = now()\n         WHERE id = $2",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "356fc3fc20721844dfe0c0591f973e28666c78a46a04d80edccf45e958e7d22a"
+}

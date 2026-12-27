@@ -1,0 +1,12 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM iam.session WHERE expires_at < now()",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": []
+  },
+  "hash": "fcbd74131d08d49b8d4715c92b1edb4203d46c8719e2e6c8d852a3c19f87a4f8"
+}

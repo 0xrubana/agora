@@ -1,0 +1,36 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT u.unit AS \"unit!\", r.id FROM unnest($2::uuid[]) WITH ORDINALITY AS u (unit, n)\n           JOIN response.response r ON r.stage_id = $1 AND r.unit_id = u.unit AND r.kind = 'utama'\n           ORDER BY u.n",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "unit!",
+        "type_info": "Uuid",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "response.response",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "UuidArray"
+      ]
+    },
+    "nullable": [
+      null,
+      false
+    ]
+  },
+  "hash": "e171cd9cf495a1aff138b034c5277350052d2e05d61a9a21ce4a7f5ea9f86846"
+}

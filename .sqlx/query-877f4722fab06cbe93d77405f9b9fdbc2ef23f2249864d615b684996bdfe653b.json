@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE sample.sample_unit SET status = 'diganti' WHERE draw_id = $1 AND position = $2",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Int4"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "877f4722fab06cbe93d77405f9b9fdbc2ef23f2249864d615b684996bdfe653b"
+}

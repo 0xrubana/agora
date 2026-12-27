@@ -1,0 +1,32 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT count(*) AS \"n!\", percentile_cont($3) WITHIN GROUP (ORDER BY active_seconds) AS limit_seconds\n           FROM response.response\n           WHERE stage_id = $1 AND id <> $2 AND kind = 'utama' AND submitted_at IS NOT NULL",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "n!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "limit_seconds",
+        "type_info": "Float8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Float8"
+      ]
+    },
+    "nullable": [
+      null,
+      null
+    ]
+  },
+  "hash": "bc8c332fce705eea604695d22d86c5be623d9a92de8865f36c180219a8c1a0b7"
+}

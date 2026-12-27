@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO campaign.stage_target (stage_id, region_code, target)\n             SELECT $1, region_code, target FROM campaign.stage_target WHERE stage_id = $2",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "cf0d183b64d6c917ec14557afa1bdb1a4ec99919e7bb08c584db3948e18c384c"
+}

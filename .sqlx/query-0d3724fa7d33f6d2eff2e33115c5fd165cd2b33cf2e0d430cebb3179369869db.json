@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE workforce.worker SET user_id = $3 WHERE id = $1 AND org_id = $2 AND user_id IS NULL",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "0d3724fa7d33f6d2eff2e33115c5fd165cd2b33cf2e0d430cebb3179369869db"
+}

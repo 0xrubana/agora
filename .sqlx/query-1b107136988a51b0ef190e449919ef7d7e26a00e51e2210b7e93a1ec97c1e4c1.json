@@ -1,0 +1,40 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT computed_at, rows FROM monitor.stage_summary WHERE stage_id = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "computed_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "monitor.stage_summary",
+            "name": "computed_at"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "rows",
+        "type_info": "Jsonb",
+        "origin": {
+          "Table": {
+            "table": "monitor.stage_summary",
+            "name": "rows"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false
+    ]
+  },
+  "hash": "1b107136988a51b0ef190e449919ef7d7e26a00e51e2210b7e93a1ec97c1e4c1"
+}

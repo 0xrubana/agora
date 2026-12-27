@@ -1,0 +1,583 @@
+//! M03 Kegiatan: survei atau sensus, tahap, jadwal, target.
+//!
+//! Modul lain hanya boleh memanggil antarmuka publik crate ini, bukan tabelnya.
+
+use agora_iam::common::{
+    Result, RowErrors, conflict, internal, invalid, line, optional_line, paragraph, read_csv,
+    unique,
+};
+use agora_iam::{Actor, Cx, Error, text_enum};
+use serde::{Deserialize, Serialize};
+use sqlx::PgConnection;
+use time::Date;
+use utoipa::ToSchema;
+use uuid::Uuid;
+
+text_enum!(CampaignKind { Survei = "survei", Sensus = "sensus" });
+text_enum!(CampaignStatus {
+    Persiapan = "persiapan",
+    Berjalan = "berjalan",
+    Ditutup = "ditutup",
+});
+text_enum!(StageKind {
+    Listing = "listing",
+    Sampling = "sampling",
+    Pendataan = "pendataan",
+});
+
+/// Batas peringatan dasbor. Nilai awalnya mengikuti dokumen rancangan.
+#[derive(Clone, Debug, Serialize, Deserialize, ToSchema)]
+#[serde(default)]
+pub struct Thresholds {
+    /// Tertinggal dari jadwal, dalam persen.
+    pub behind_pct: f64,
+    /// Lama tanpa kiriman, dalam jam.
+    pub silent_hours: f64,
+    /// Jarak titik wawancara ke titik unit, dalam meter.
+    pub distance_m: f64,
+    /// Tanpa respons dibanding rata-rata kabupatennya.
+    pub nonresponse_ratio: f64,
+    /// Dokumen dikembalikan, dalam persen dari yang diperiksa.
+    pub returned_pct: f64,
+    /// Lama dokumen menunggu diperiksa, dalam hari.
+    pub queue_days: f64,
+    /// Persentil durasi yang dianggap terlalu cepat.
+    pub fast_percentile: f64,
+}
+
+impl Default for Thresholds {
+    fn default() -> Self {
+        Thresholds {
+            behind_pct: 15.0,
+            silent_hours: 48.0,
+            distance_m: 100.0,
+            nonresponse_ratio: 2.0,
+            returned_pct: 20.0,
+            queue_days: 3.0,
+            fast_percentile: 5.0,
+        }
+    }
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+pub struct CampaignSummary {
+    pub id: Uuid,
+    pub code: String,
+    pub name: String,
+    pub kind: CampaignKind,
+    pub status: CampaignStatus,
+    #[schema(value_type = String, format = Date)]
+    pub starts_on: Date,
+    #[schema(value_type = String, format = Date)]
+    pub ends_on: Date,
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+pub struct Stage {
+    pub id: Uuid,
+    pub kind: StageKind,
+    pub name: String,
+    pub form_id: Option<Uuid>,
+    pub form_version: Option<i32>,
+    #[schema(value_type = String, format = Date)]
+    pub starts_on: Date,
+    #[schema(value_type = String, format = Date)]
+    pub ends_on: Date,
+    pub completion_pct: i32,
+    /// Jumlah target semua wilayah.
+    pub target: i64,
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+pub struct Campaign {
+    #[serde(flatten)]
+    pub summary: CampaignSummary,
+    pub notes: String,
+    /// Awalan kode wilayah kerja; kosong berarti semua.
+    pub regions: Vec<String>,
+    pub thresholds: Thresholds,
+    pub stages: Vec<Stage>,
+}
+
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct NewCampaign {
+    pub code: String,
+    pub name: String,
+    pub kind: CampaignKind,
+    #[schema(value_type = String, format = Date)]
+    pub starts_on: Date,
+    #[schema(value_type = String, format = Date)]
+    pub ends_on: Date,
+    /// Menyalin tahap, target, wilayah kerja, dan ambang dari kegiatan ini.
+    pub copy_from: Option<Uuid>,
+}
+
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct UpdateCampaign {
+    pub name: String,
+    pub notes: String,
+    #[schema(value_type = String, format = Date)]
+    pub starts_on: Date,
+    #[schema(value_type = String, format = Date)]
+    pub ends_on: Date,
+    pub regions: Vec<String>,
+    pub thresholds: Thresholds,
+}
+
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct StageInput {
+    pub kind: StageKind,
+    pub name: String,
+    pub form_id: Option<Uuid>,
+    pub form_version: Option<i32>,
+    #[schema(value_type = String, format = Date)]
+    pub starts_on: Date,
+    #[schema(value_type = String, format = Date)]
+    pub ends_on: Date,
+    pub completion_pct: i32,
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+pub struct Target {
+    pub region_code: String,
+    pub target: i32,
+}
+
+/// Yang perlu diketahui modul lain tentang satu tahap.
+#[derive(Clone, Debug)]
+pub struct StageInfo {
+    pub id: Uuid,
+    pub org_id: Uuid,
+    pub campaign_id: Uuid,
+    pub campaign_code: String,
+    pub campaign_name: String,
+    pub status: CampaignStatus,
+    pub kind: StageKind,
+    pub name: String,
+    pub form_id: Option<Uuid>,
+    pub form_version: Option<i32>,
+    pub starts_on: Date,
+    pub ends_on: Date,
+    pub regions: Vec<String>,
+}
+
+impl StageInfo {
+    /// Pengumpulan data hanya berjalan selama kegiatannya berjalan.
+    pub fn require_running(&self) -> Result<()> {
+        match self.status {
+            CampaignStatus::Berjalan => Ok(()),
+            CampaignStatus::Persiapan => conflict("Kegiatan ini belum dimulai."),
+            CampaignStatus::Ditutup => conflict("Kegiatan ini sudah ditutup."),
+        }
+    }
+
+    pub fn form(&self) -> Result<(Uuid, i32)> {
+        match (self.form_id, self.form_version) {
+            (Some(id), Some(version)) => Ok((id, version)),
+            _ => conflict("Tahap ini belum punya kuesioner."),
+        }
+    }
+}
+
+/// `only` membatasi ke kegiatan yang boleh dilihat; `None` berarti semua.
+pub async fn list(cx: &Cx, org: Uuid, only: Option<&[Uuid]>) -> Result<Vec<CampaignSummary>> {
+    Ok(sqlx::query_as!(
+        CampaignSummary,
+        "SELECT id, code, name, kind, status, starts_on, ends_on FROM campaign.campaign
+         WHERE org_id = $1 AND ($2::uuid[] IS NULL OR id = ANY($2))
+         ORDER BY status = 'ditutup', starts_on DESC, name",
+        org,
+        only as Option<&[Uuid]>
+    )
+    .fetch_all(&cx.db)
+    .await?)
+}
+
+pub async fn get(cx: &Cx, org: Uuid, id: Uuid) -> Result<Campaign> {
+    let row = sqlx::query!(
+        "SELECT id, code, name, kind, status, starts_on, ends_on, notes, regions, thresholds
+         FROM campaign.campaign WHERE id = $1 AND org_id = $2",
+        id,
+        org
+    )
+    .fetch_optional(&cx.db)
+    .await?
+    .ok_or(Error::NotFound("Kegiatan"))?;
+    let stages = sqlx::query_as!(
+        Stage,
+        r#"SELECT id, kind, name, form_id, form_version, starts_on, ends_on, completion_pct,
+                  (SELECT coalesce(sum(target), 0) FROM campaign.stage_target t
+                   WHERE t.stage_id = s.id) AS "target!"
+           FROM campaign.stage s WHERE campaign_id = $1 ORDER BY position"#,
+        id
+    )
+    .fetch_all(&cx.db)
+    .await?;
+    Ok(Campaign {
+        summary: CampaignSummary {
+            id: row.id,
+            code: row.code,
+            name: row.name,
+            kind: row.kind.into(),
+            status: row.status.into(),
+            starts_on: row.starts_on,
+            ends_on: row.ends_on,
+        },
+        notes: row.notes,
+        regions: row.regions,
+        thresholds: serde_json::from_value(row.thresholds).map_err(internal)?,
+        stages,
+    })
+}
+
+fn dates(starts: Date, ends: Date) -> Result<()> {
+    if ends < starts {
+        return invalid("Tanggal selesai harus sama dengan atau setelah tanggal mulai.");
+    }
+    Ok(())
+}
+
+pub async fn create(cx: &Cx, actor: Actor, new: NewCampaign) -> Result<Campaign> {
+    let code = line(&new.code, "Kode", 32)?;
+    if !code
+        .chars()
+        .all(|c| c.is_ascii_alphanumeric() || "-_.".contains(c))
+    {
+        return invalid(
+            "Kode kegiatan hanya boleh berisi huruf, angka, titik, garis, dan garis bawah.",
+        );
+    }
+    let name = line(&new.name, "Nama kegiatan", 200)?;
+    dates(new.starts_on, new.ends_on)?;
+    let source = match new.copy_from {
+        Some(id) => Some(get(cx, actor.org_id, id).await?),
+        None => None,
+    };
+    let (regions, thresholds) = source.as_ref().map_or_else(
+        || (vec![], Thresholds::default()),
+        |s| (s.regions.clone(), s.thresholds.clone()),
+    );
+    let id = Uuid::now_v7();
+    let mut tx = cx.db.begin().await?;
+    sqlx::query!(
+        "INSERT INTO campaign.campaign
+             (id, org_id, code, name, kind, starts_on, ends_on, regions, thresholds, created_by)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)",
+        id,
+        actor.org_id,
+        code,
+        name,
+        new.kind.as_str(),
+        new.starts_on,
+        new.ends_on,
+        &regions,
+        serde_json::to_value(thresholds).map_err(internal)?,
+        actor.user_id
+    )
+    .execute(&mut *tx)
+    .await
+    .map_err(unique("Kode kegiatan sudah dipakai."))?;
+    for (position, stage) in source.iter().flat_map(|s| &s.stages).enumerate() {
+        let copy = Uuid::now_v7();
+        // Jadwal tahap baru mengikuti kegiatan baru; rinciannya diatur setelah disalin.
+        let input = StageInput {
+            kind: stage.kind,
+            name: stage.name.clone(),
+            form_id: stage.form_id,
+            form_version: stage.form_version,
+            starts_on: new.starts_on,
+            ends_on: new.ends_on,
+            completion_pct: stage.completion_pct,
+        };
+        insert_stage(&mut tx, id, copy, position as i32, &input).await?;
+        sqlx::query!(
+            "INSERT INTO campaign.stage_target (stage_id, region_code, target)
+             SELECT $1, region_code, target FROM campaign.stage_target WHERE stage_id = $2",
+            copy,
+            stage.id
+        )
+        .execute(&mut *tx)
+        .await?;
+    }
+    tx.commit().await?;
+    get(cx, actor.org_id, id).await
+}
+
+pub async fn update(cx: &Cx, org: Uuid, id: Uuid, change: UpdateCampaign) -> Result<Campaign> {
+    let name = line(&change.name, "Nama kegiatan", 200)?;
+    let notes = paragraph(&change.notes, "Catatan", 4000)?;
+    dates(change.starts_on, change.ends_on)?;
+    let mut regions: Vec<String> = vec![];
+    for code in &change.regions {
+        let code = optional_line(code, "Kode wilayah", 32)?;
+        if !code.is_empty() && !regions.contains(&code) {
+            regions.push(code);
+        }
+    }
+    let unknown = agora_region::unknown_codes(cx, org, &regions).await?;
+    if !unknown.is_empty() {
+        return invalid(format!(
+            "Kode wilayah ini belum ada: {}.",
+            unknown.join(", ")
+        ));
+    }
+    let updated = sqlx::query!(
+        "UPDATE campaign.campaign
+         SET name = $3, notes = $4, starts_on = $5, ends_on = $6, regions = $7, thresholds = $8
+         WHERE id = $1 AND org_id = $2",
+        id,
+        org,
+        name,
+        notes,
+        change.starts_on,
+        change.ends_on,
+        &regions,
+        serde_json::to_value(change.thresholds).map_err(internal)?
+    )
+    .execute(&cx.db)
+    .await?;
+    if updated.rows_affected() == 0 {
+        return Err(Error::NotFound("Kegiatan"));
+    }
+    get(cx, org, id).await
+}
+
+pub async fn set_status(cx: &Cx, org: Uuid, id: Uuid, status: CampaignStatus) -> Result<Campaign> {
+    let campaign = get(cx, org, id).await?;
+    if status == CampaignStatus::Berjalan {
+        if campaign.stages.is_empty() {
+            return conflict("Tambahkan paling sedikit satu tahap sebelum memulai kegiatan.");
+        }
+        let unready = campaign
+            .stages
+            .iter()
+            .find(|s| s.kind == StageKind::Pendataan && s.form_id.is_none());
+        if let Some(stage) = unready {
+            return conflict(format!("Tahap {} belum punya kuesioner.", stage.name));
+        }
+    } else if status == CampaignStatus::Persiapan {
+        return conflict("Kegiatan yang sudah dimulai tidak bisa kembali ke persiapan.");
+    }
+    sqlx::query!(
+        "UPDATE campaign.campaign SET status = $3 WHERE id = $1 AND org_id = $2",
+        id,
+        org,
+        status.as_str()
+    )
+    .execute(&cx.db)
+    .await?;
+    get(cx, org, id).await
+}
+
+async fn insert_stage(
+    conn: &mut PgConnection,
+    campaign: Uuid,
+    id: Uuid,
+    position: i32,
+    stage: &StageInput,
+) -> Result<()> {
+    sqlx::query!(
+        "INSERT INTO campaign.stage (id, campaign_id, position, kind, name, form_id, form_version,
+                                     starts_on, ends_on, completion_pct)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)",
+        id,
+        campaign,
+        position,
+        stage.kind.as_str(),
+        stage.name,
+        stage.form_id,
+        stage.form_version,
+        stage.starts_on,
+        stage.ends_on,
+        stage.completion_pct
+    )
+    .execute(conn)
+    .await?;
+    Ok(())
+}
+
+async fn check_stage(cx: &Cx, org: Uuid, mut stage: StageInput) -> Result<StageInput> {
+    stage.name = line(&stage.name, "Nama tahap", 120)?;
+    dates(stage.starts_on, stage.ends_on)?;
+    if !(1..=100).contains(&stage.completion_pct) {
+        return invalid("Syarat selesai harus 1 sampai 100 persen.");
+    }
+    match (stage.kind, stage.form_id, stage.form_version) {
+        (StageKind::Pendataan, Some(form), Some(version)) => {
+            let found = agora_questionnaire::get_version(&cx.db, org, form, version).await?;
+            if found.published_at.is_none() {
+                return invalid("Pilih versi kuesioner yang sudah terbit.");
+            }
+        }
+        (StageKind::Pendataan, ..) => {
+            (stage.form_id, stage.form_version) = (None, None);
+        }
+        _ => (stage.form_id, stage.form_version) = (None, None),
+    }
+    Ok(stage)
+}
+
+pub async fn add_stage(cx: &Cx, org: Uuid, campaign: Uuid, stage: StageInput) -> Result<Campaign> {
+    get(cx, org, campaign).await?;
+    let stage = check_stage(cx, org, stage).await?;
+    let mut tx = cx.db.begin().await?;
+    let position = sqlx::query_scalar!(
+        r#"SELECT coalesce(max(position) + 1, 0) AS "p!" FROM campaign.stage WHERE campaign_id = $1"#,
+        campaign
+    )
+    .fetch_one(&mut *tx)
+    .await?;
+    insert_stage(&mut tx, campaign, Uuid::now_v7(), position, &stage).await?;
+    tx.commit().await?;
+    get(cx, org, campaign).await
+}
+
+/// Jenis tahap tidak bisa diubah; isian yang sudah masuk tetap memakai versi kuesionernya.
+pub async fn update_stage(cx: &Cx, org: Uuid, id: Uuid, stage: StageInput) -> Result<Campaign> {
+    let info = stage_info(cx, org, id).await?;
+    if info.kind != stage.kind {
+        return invalid("Jenis tahap tidak bisa diubah.");
+    }
+    let stage = check_stage(cx, org, stage).await?;
+    if info.status != CampaignStatus::Persiapan && info.form_id != stage.form_id {
+        return conflict(
+            "Kuesioner tidak bisa diganti setelah kegiatan dimulai, kecuali versinya.",
+        );
+    }
+    sqlx::query!(
+        "UPDATE campaign.stage SET name = $2, form_id = $3, form_version = $4, starts_on = $5,
+                                   ends_on = $6, completion_pct = $7 WHERE id = $1",
+        id,
+        stage.name,
+        stage.form_id,
+        stage.form_version,
+        stage.starts_on,
+        stage.ends_on,
+        stage.completion_pct
+    )
+    .execute(&cx.db)
+    .await?;
+    get(cx, org, info.campaign_id).await
+}
+
+pub async fn delete_stage(cx: &Cx, org: Uuid, id: Uuid) -> Result<Campaign> {
+    let info = stage_info(cx, org, id).await?;
+    if info.status != CampaignStatus::Persiapan {
+        return conflict("Tahap hanya bisa dihapus selama kegiatan masih persiapan.");
+    }
+    sqlx::query!("DELETE FROM campaign.stage WHERE id = $1", id)
+        .execute(&cx.db)
+        .await?;
+    get(cx, org, info.campaign_id).await
+}
+
+pub async fn stage_info(cx: &Cx, org: Uuid, id: Uuid) -> Result<StageInfo> {
+    let info = find_stage(cx, id).await?;
+    if info.org_id != org {
+        return Err(Error::NotFound("Tahap"));
+    }
+    Ok(info)
+}
+
+/// Tanpa pemeriksaan organisasi; hanya untuk pemanggil yang sudah punya haknya, misalnya
+/// sesi responden dan worker.
+pub async fn find_stage(cx: &Cx, id: Uuid) -> Result<StageInfo> {
+    sqlx::query_as!(
+        StageInfo,
+        "SELECT s.id, c.org_id, s.campaign_id, c.code AS campaign_code, c.name AS campaign_name,
+                c.status, s.kind, s.name, s.form_id, s.form_version, s.starts_on, s.ends_on, c.regions
+         FROM campaign.stage s JOIN campaign.campaign c ON c.id = s.campaign_id WHERE s.id = $1",
+        id
+    )
+    .fetch_optional(&cx.db)
+    .await?
+    .ok_or(Error::NotFound("Tahap"))
+}
+
+/// Semua tahap dari kegiatan yang sedang berjalan, untuk worker.
+pub async fn running_stages(cx: &Cx) -> Result<Vec<StageInfo>> {
+    Ok(sqlx::query_as!(
+        StageInfo,
+        "SELECT s.id, c.org_id, s.campaign_id, c.code AS campaign_code, c.name AS campaign_name,
+                c.status, s.kind, s.name, s.form_id, s.form_version, s.starts_on, s.ends_on, c.regions
+         FROM campaign.stage s JOIN campaign.campaign c ON c.id = s.campaign_id
+         WHERE c.status = 'berjalan' ORDER BY s.campaign_id, s.position"
+    )
+    .fetch_all(&cx.db)
+    .await?)
+}
+
+pub async fn targets(cx: &Cx, org: Uuid, stage: Uuid) -> Result<Vec<Target>> {
+    stage_info(cx, org, stage).await?;
+    Ok(sqlx::query_as!(
+        Target,
+        "SELECT region_code, target FROM campaign.stage_target WHERE stage_id = $1 ORDER BY region_code",
+        stage
+    )
+    .fetch_all(&cx.db)
+    .await?)
+}
+
+/// CSV berkolom kode dan target. Mengganti semua target tahap ini.
+pub async fn set_targets(cx: &Cx, org: Uuid, stage: Uuid, csv: &str) -> Result<Vec<Target>> {
+    stage_info(cx, org, stage).await?;
+    let rows = read_csv(csv, &["kode", "target"], 100_000)?;
+    let mut errors = RowErrors::default();
+    let (mut codes, mut values) = (vec![], vec![]);
+    for row in &rows {
+        match row.get("target").parse::<i32>() {
+            Ok(n) if n >= 0 && !row.get("kode").is_empty() => {
+                if codes.iter().any(|c: &String| c == row.get("kode")) {
+                    errors.push(row.number, "kode muncul dua kali");
+                }
+                codes.push(row.get("kode").to_owned());
+                values.push(n);
+            }
+            _ => errors.push(
+                row.number,
+                "kode wajib diisi dan target harus bilangan bulat",
+            ),
+        }
+    }
+    // Target bertingkat akan terhitung dua kali.
+    for (index, code) in codes.iter().enumerate() {
+        if codes
+            .iter()
+            .any(|c| c != code && code.starts_with(c.as_str()))
+        {
+            errors.push(
+                rows[index].number,
+                format!("{code} sudah tercakup target wilayah di atasnya"),
+            );
+        }
+    }
+    errors.finish()?;
+    let unknown = agora_region::unknown_codes(cx, org, &codes).await?;
+    if !unknown.is_empty() {
+        let shown = unknown
+            .iter()
+            .take(10)
+            .cloned()
+            .collect::<Vec<_>>()
+            .join(", ");
+        return invalid(format!("Kode wilayah ini belum ada: {shown}."));
+    }
+    let mut tx = cx.db.begin().await?;
+    sqlx::query!(
+        "DELETE FROM campaign.stage_target WHERE stage_id = $1",
+        stage
+    )
+    .execute(&mut *tx)
+    .await?;
+    sqlx::query!(
+        "INSERT INTO campaign.stage_target (stage_id, region_code, target)
+         SELECT $1, c, t FROM unnest($2::text[], $3::int[]) AS x (c, t)",
+        stage,
+        &codes,
+        &values
+    )
+    .execute(&mut *tx)
+    .await?;
+    tx.commit().await?;
+    targets(cx, org, stage).await
+}

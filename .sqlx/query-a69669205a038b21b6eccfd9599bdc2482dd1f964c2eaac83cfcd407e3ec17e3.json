@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE response.access_link SET opened_at = coalesce(opened_at, now()) WHERE id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "a69669205a038b21b6eccfd9599bdc2482dd1f964c2eaac83cfcd407e3ec17e3"
+}

@@ -1,0 +1,22 @@
+{
+  "name": "agora",
+  "private": true,
+  "type": "module",
+  "workspaces": [
+    "apps/web",
+    "apps/cawi",
+    "packages/*"
+  ],
+  "scripts": {
+    "build:wasm": "cargo build -q -p agora-form-wasm --profile wasm --target wasm32-unknown-unknown && wasm-bindgen --target web --out-dir packages/form-ui/pkg target/wasm32-unknown-unknown/wasm/agora_form_wasm.wasm",
+    "dev:web": "npm run build:wasm && npm run dev -w @agora/web",
+    "dev:cawi": "npm run dev -w @agora/cawi",
+    "build": "npm run build:wasm && npm run build --workspaces --if-present",
+    "check": "npm run build:wasm && npm run check --workspaces --if-present",
+    "gen:api": "npm run generate -w @agora/api-client",
+    "postinstall": "node scripts/postinstall.js"
+  },
+  "dependencies": {
+    "node": "^22.24.0"
+  }
+}

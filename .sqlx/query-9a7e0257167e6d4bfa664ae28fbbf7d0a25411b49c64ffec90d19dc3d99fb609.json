@@ -1,0 +1,20 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE campaign.stage SET name = $2, form_id = $3, form_version = $4, starts_on = $5,\n                                   ends_on = $6, completion_pct = $7 WHERE id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Uuid",
+        "Int4",
+        "Date",
+        "Date",
+        "Int4"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "9a7e0257167e6d4bfa664ae28fbbf7d0a25411b49c64ffec90d19dc3d99fb609"
+}

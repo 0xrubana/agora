@@ -1,0 +1,40 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT region_code, target FROM campaign.stage_target WHERE stage_id = $1 ORDER BY region_code",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "region_code",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "campaign.stage_target",
+            "name": "region_code"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "target",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "campaign.stage_target",
+            "name": "target"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false
+    ]
+  },
+  "hash": "a77ea41da7ef0e2003fc0d757052b24adf0b57d37458e56169696eb61165b871"
+}

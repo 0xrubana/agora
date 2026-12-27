@@ -1,0 +1,29 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT position FROM sample.sample_unit WHERE draw_id = $1 AND unit_id = $2 AND status = 'terpilih'",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "position",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "sample.sample_unit",
+            "name": "position"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "cd6a6e34aab2eed0bdb0b2d9e71c874aca01c3036a58bbcb038716b9f9c81369"
+}

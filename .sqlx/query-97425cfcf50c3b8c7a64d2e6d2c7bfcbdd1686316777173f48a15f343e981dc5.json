@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO listing.frame_unit (frame_id, position, unit_id, revision, code, region_code, stratum, size)\n         SELECT $1, row_number() OVER (ORDER BY region_code, code), id, revision, code, region_code, stratum, size\n         FROM listing.unit WHERE id = ANY($2)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "UuidArray"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "97425cfcf50c3b8c7a64d2e6d2c7bfcbdd1686316777173f48a15f343e981dc5"
+}

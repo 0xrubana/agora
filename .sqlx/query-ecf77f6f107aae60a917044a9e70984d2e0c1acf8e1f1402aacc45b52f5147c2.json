@@ -1,0 +1,41 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT r.unit_id AS \"unit!\", r.holder FROM response.response r\n           WHERE r.stage_id = $1 AND r.unit_id = ANY($2) AND r.kind = 'utama'\n             AND (r.holder IS NOT NULL\n                  OR r.status NOT IN ('ditugaskan', 'dikerjakan', 'dikembalikan')\n                  OR EXISTS (SELECT 1 FROM response.access_link l\n                             WHERE l.stage_id = r.stage_id AND l.unit_id = r.unit_id\n                               AND l.revoked_at IS NULL AND l.expires_at > now()))",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "unit!",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "response.response",
+            "name": "unit_id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "holder",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "response.response",
+            "name": "holder"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "UuidArray"
+      ]
+    },
+    "nullable": [
+      true,
+      true
+    ]
+  },
+  "hash": "ecf77f6f107aae60a917044a9e70984d2e0c1acf8e1f1402aacc45b52f5147c2"
+}

@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO monitor.stage_summary (stage_id, computed_at, rows) VALUES ($1, $2, $3)\n         ON CONFLICT (stage_id) DO UPDATE SET computed_at = excluded.computed_at, rows = excluded.rows\n         WHERE monitor.stage_summary.computed_at < excluded.computed_at",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Timestamptz",
+        "Jsonb"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "65e5c379084459fe2e2a47d7997012e2a092943324a8978634c73c94e9401109"
+}

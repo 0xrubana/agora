@@ -1,0 +1,20 @@
+[package]
+name = "agora-worker"
+description = "Pekerjaan latar: sampling, ekspor, rekap, notifikasi"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+agora-campaign.workspace = true
+agora-export.workspace = true
+agora-iam.workspace = true
+agora-monitor.workspace = true
+agora-notify.workspace = true
+agora-quality.workspace = true
+dotenvy.workspace = true
+sqlx.workspace = true
+tokio.workspace = true

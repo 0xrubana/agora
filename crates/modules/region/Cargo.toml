@@ -1,0 +1,18 @@
+[package]
+name = "agora-region"
+description = "M02 Wilayah dan referensi: hierarki wilayah, blok sensus, poligon, klasifikasi"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+agora-iam.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sqlx.workspace = true
+time.workspace = true
+utoipa.workspace = true
+uuid.workspace = true

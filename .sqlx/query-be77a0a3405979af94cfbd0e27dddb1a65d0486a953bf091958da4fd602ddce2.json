@@ -1,0 +1,20 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO sample.sample_unit\n             (draw_id, position, unit_id, code, region_code, stratum, status, probability)\n         SELECT $1, u.n, u.unit, u.code, u.region, u.stratum, u.status, u.p\n         FROM unnest($2::uuid[], $3::text[], $4::text[], $5::text[], $6::text[], $7::float8[])\n              WITH ORDINALITY AS u (unit, code, region, stratum, status, p, n)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "UuidArray",
+        "TextArray",
+        "TextArray",
+        "TextArray",
+        "TextArray",
+        "Float8Array"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "be77a0a3405979af94cfbd0e27dddb1a65d0486a953bf091958da4fd602ddce2"
+}

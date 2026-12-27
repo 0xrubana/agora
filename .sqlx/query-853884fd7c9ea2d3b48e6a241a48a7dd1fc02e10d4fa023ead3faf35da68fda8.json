@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE response.match_candidate SET status = $2, decided_by = $3, decided_at = now()\n         WHERE response_id = $1 AND status = 'menunggu'",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "853884fd7c9ea2d3b48e6a241a48a7dd1fc02e10d4fa023ead3faf35da68fda8"
+}

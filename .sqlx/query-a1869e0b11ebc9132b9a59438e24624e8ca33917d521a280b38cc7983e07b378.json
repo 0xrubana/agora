@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE sample.sample_unit SET status = 'terpilih', probability = $3\n             WHERE draw_id = $1 AND position = $2",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Int4",
+        "Float8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "a1869e0b11ebc9132b9a59438e24624e8ca33917d521a280b38cc7983e07b378"
+}

@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO response.email_check (id, link_id, email_hash, code_hash, expires_at)\n         VALUES ($1, $2, $3, $4, now() + interval '15 minutes')",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Bytea",
+        "Bytea"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "c3a776c1e6017a3b0117810a7a3729ce2ae21e55a0657fcafb1b190eca7ba512"
+}

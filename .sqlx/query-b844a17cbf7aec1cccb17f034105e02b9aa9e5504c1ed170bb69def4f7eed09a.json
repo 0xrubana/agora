@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE iam.user_account SET totp_enabled = false, totp_secret = NULL WHERE id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "b844a17cbf7aec1cccb17f034105e02b9aa9e5504c1ed170bb69def4f7eed09a"
+}

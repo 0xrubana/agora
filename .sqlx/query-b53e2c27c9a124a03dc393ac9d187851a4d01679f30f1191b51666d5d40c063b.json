@@ -1,0 +1,26 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT ST_Covers(area, ST_SetSRID(ST_MakePoint($4, $3), 4326)) FROM region.region\n         WHERE org_id = $1 AND code = $2 AND valid_to IS NULL",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "st_covers",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Float8",
+        "Float8"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "b53e2c27c9a124a03dc393ac9d187851a4d01679f30f1191b51666d5d40c063b"
+}

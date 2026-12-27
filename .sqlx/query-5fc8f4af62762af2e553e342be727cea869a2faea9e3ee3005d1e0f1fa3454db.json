@@ -1,0 +1,21 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO response.response_event\n             (campaign_id, response_id, id, seq, author_kind, author_id, client_at, payload)\n         SELECT $1, $2, e.id, e.seq, $3, $4, e.at, e.payload\n         FROM unnest($5::uuid[], $6::bigint[], $7::timestamptz[], $8::bytea[]) AS e (id, seq, at, payload)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Text",
+        "Uuid",
+        "UuidArray",
+        "Int8Array",
+        "TimestamptzArray",
+        "ByteaArray"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "5fc8f4af62762af2e553e342be727cea869a2faea9e3ee3005d1e0f1fa3454db"
+}

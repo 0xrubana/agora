@@ -1,0 +1,73 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT v.number, v.source, v.revision, v.published_at,\n                  (SELECT p.source FROM questionnaire.form_version p\n                   WHERE p.form_id = v.form_id AND p.number < v.number\n                     AND p.published_at IS NOT NULL\n                   ORDER BY p.number DESC LIMIT 1) AS previous_source\n           FROM questionnaire.form_version v JOIN questionnaire.form f ON f.id = v.form_id\n           WHERE f.id = $1 AND f.org_id = $2 AND v.number = $3",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "number",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "questionnaire.form_version",
+            "name": "number"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "source",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "questionnaire.form_version",
+            "name": "source"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "revision",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "questionnaire.form_version",
+            "name": "revision"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "published_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "questionnaire.form_version",
+            "name": "published_at"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "previous_source",
+        "type_info": "Text",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Int4"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      true,
+      null
+    ]
+  },
+  "hash": "74df2435461c41dd90e3bdb9c0ea1adfd4e0e4f7e23a872610ccfb70a521d6a7"
+}

@@ -1,0 +1,53 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT u.unit_id AS \"unit_id!\", u.code, u.region_code\n           FROM sample.sample_unit u JOIN sample.stage_draw s ON s.draw_id = u.draw_id\n           WHERE s.stage_id = $1 AND u.status = 'terpilih' AND u.unit_id IS NOT NULL\n             AND EXISTS (SELECT 1 FROM unnest($2::text[]) p WHERE starts_with(u.region_code, p))\n           ORDER BY u.region_code, u.code",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "unit_id!",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "sample.sample_unit",
+            "name": "unit_id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "code",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "sample.sample_unit",
+            "name": "code"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "region_code",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "sample.sample_unit",
+            "name": "region_code"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "TextArray"
+      ]
+    },
+    "nullable": [
+      true,
+      false,
+      false
+    ]
+  },
+  "hash": "790d85347d347882b8f55f02c48dea86d0fc9b704257e5c01fd5c81c93e54382"
+}

@@ -1,0 +1,23 @@
+[package]
+name = "agora-sync"
+description = "M10 Sinkronisasi: paket kerja, kirim ulang, konflik"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+agora-assignment.workspace = true
+agora-campaign.workspace = true
+agora-form.workspace = true
+agora-iam.workspace = true
+agora-listing.workspace = true
+agora-questionnaire.workspace = true
+agora-response.workspace = true
+agora-sync-proto.workspace = true
+serde.workspace = true
+time.workspace = true
+utoipa.workspace = true
+uuid.workspace = true

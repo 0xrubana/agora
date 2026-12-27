@@ -1,0 +1,31 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT position FROM sample.sample_unit\n             WHERE draw_id = $1 AND status = 'cadangan'\n               AND (region_code = $2 OR ($3 <> 'dua_tahap' AND ($3 IN ('acak', 'sistematik') OR stratum = $4)))\n             ORDER BY region_code <> $2, position LIMIT 1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "position",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "sample.sample_unit",
+            "name": "position"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "fabd5e238c8aab6f0b08a7aeb14ecf22b063aed649995b1ae30c28e6e3a98888"
+}

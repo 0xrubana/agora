@@ -1,0 +1,44 @@
+[package]
+name = "agora-api"
+description = "Rute Axum dan perakitan modul"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+agora-iam.workspace = true
+agora-questionnaire.workspace = true
+agora-region.workspace = true
+agora-campaign.workspace = true
+agora-workforce.workspace = true
+agora-listing.workspace = true
+agora-assignment.workspace = true
+agora-response.workspace = true
+agora-sample.workspace = true
+agora-sync.workspace = true
+agora-worker.workspace = true
+agora-quality.workspace = true
+agora-monitor.workspace = true
+agora-export.workspace = true
+agora-notify.workspace = true
+axum.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tokio.workspace = true
+agora-form.workspace = true
+agora-sync-proto.workspace = true
+time.workspace = true
+utoipa.workspace = true
+utoipa-axum.workspace = true
+dotenvy.workspace = true
+futures-util.workspace = true
+sqlx.workspace = true
+uuid.workspace = true
+
+[dev-dependencies]
+data-encoding.workspace = true
+zip.workspace = true
+tower.workspace = true

@@ -1,0 +1,18 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE response.access_link\n         SET generation = $2, token_hash = $3, code_hash = $4, expires_at = $5, revoked_at = NULL,\n             opened_at = NULL\n         WHERE id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Int4",
+        "Bytea",
+        "Bytea",
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "6bf9f3956806efba125d98203653b52cfc7b8e310e168db71aae93543bc309b3"
+}

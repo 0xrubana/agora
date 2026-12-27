@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM iam.login_attempt\n         WHERE email = $1 OR window_start < now() - interval '1 day'",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "401f36140ce6c2c0f476bfd0a2cdd83358184a1bde971293551f9b5566500b59"
+}

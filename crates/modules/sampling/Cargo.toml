@@ -1,0 +1,23 @@
+[package]
+name = "agora-sample"
+description = "M07 Sampling: penyimpanan desain, penarikan, cadangan, dan penimbang"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+agora-campaign.workspace = true
+agora-iam.workspace = true
+agora-listing.workspace = true
+agora-region.workspace = true
+agora-sampling.workspace = true
+getrandom.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sqlx.workspace = true
+time.workspace = true
+utoipa.workspace = true
+uuid.workspace = true

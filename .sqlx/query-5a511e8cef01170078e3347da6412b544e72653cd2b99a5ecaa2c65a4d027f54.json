@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE iam.user_account SET totp_enabled = true, updated_at = now()\n         WHERE id = $1 AND NOT totp_enabled",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "5a511e8cef01170078e3347da6412b544e72653cd2b99a5ecaa2c65a4d027f54"
+}

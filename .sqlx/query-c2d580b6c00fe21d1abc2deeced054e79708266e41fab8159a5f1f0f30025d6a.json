@@ -1,0 +1,88 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT id, revision, code, region_code, stratum, size FROM listing.unit\n         WHERE campaign_id = $1 AND active AND kind <> 'bangunan' ORDER BY region_code, code",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "listing.unit",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "revision",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "listing.unit",
+            "name": "revision"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "code",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "listing.unit",
+            "name": "code"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "region_code",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "listing.unit",
+            "name": "region_code"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "stratum",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "listing.unit",
+            "name": "stratum"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "size",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "listing.unit",
+            "name": "size"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "c2d580b6c00fe21d1abc2deeced054e79708266e41fab8159a5f1f0f30025d6a"
+}

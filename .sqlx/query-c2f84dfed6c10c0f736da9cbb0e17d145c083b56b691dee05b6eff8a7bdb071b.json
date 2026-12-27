@@ -1,0 +1,76 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT user_id, documents, uniformity, unknown_share, unusual FROM quality.pattern WHERE stage_id = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "user_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "quality.pattern",
+            "name": "user_id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "documents",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "quality.pattern",
+            "name": "documents"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "uniformity",
+        "type_info": "Float8",
+        "origin": {
+          "Table": {
+            "table": "quality.pattern",
+            "name": "uniformity"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "unknown_share",
+        "type_info": "Float8",
+        "origin": {
+          "Table": {
+            "table": "quality.pattern",
+            "name": "unknown_share"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "unusual",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "quality.pattern",
+            "name": "unusual"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "c2f84dfed6c10c0f736da9cbb0e17d145c083b56b691dee05b6eff8a7bdb071b"
+}

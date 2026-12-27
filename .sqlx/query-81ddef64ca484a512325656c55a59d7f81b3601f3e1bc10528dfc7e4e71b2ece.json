@@ -1,0 +1,232 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT id, org_id, campaign_id, stage_id, form_id, form_version, unit_id, kind, region_code,\n                status, channel, holder, counted, outcome, active_seconds, started_at, submitted_at,\n                updated_at\n         FROM response.response\n         WHERE stage_id = $1 AND kind = 'utama' AND status IN ('disetujui', 'final')\n         ORDER BY region_code, id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "response.response",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "org_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "response.response",
+            "name": "org_id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "campaign_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "response.response",
+            "name": "campaign_id"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "stage_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "response.response",
+            "name": "stage_id"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "form_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "response.response",
+            "name": "form_id"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "form_version",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "response.response",
+            "name": "form_version"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "unit_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "response.response",
+            "name": "unit_id"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "kind",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "response.response",
+            "name": "kind"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "region_code",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "response.response",
+            "name": "region_code"
+          }
+        }
+      },
+      {
+        "ordinal": 9,
+        "name": "status",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "response.response",
+            "name": "status"
+          }
+        }
+      },
+      {
+        "ordinal": 10,
+        "name": "channel",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "response.response",
+            "name": "channel"
+          }
+        }
+      },
+      {
+        "ordinal": 11,
+        "name": "holder",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "response.response",
+            "name": "holder"
+          }
+        }
+      },
+      {
+        "ordinal": 12,
+        "name": "counted",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "response.response",
+            "name": "counted"
+          }
+        }
+      },
+      {
+        "ordinal": 13,
+        "name": "outcome",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "response.response",
+            "name": "outcome"
+          }
+        }
+      },
+      {
+        "ordinal": 14,
+        "name": "active_seconds",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "response.response",
+            "name": "active_seconds"
+          }
+        }
+      },
+      {
+        "ordinal": 15,
+        "name": "started_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "response.response",
+            "name": "started_at"
+          }
+        }
+      },
+      {
+        "ordinal": 16,
+        "name": "submitted_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "response.response",
+            "name": "submitted_at"
+          }
+        }
+      },
+      {
+        "ordinal": 17,
+        "name": "updated_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "response.response",
+            "name": "updated_at"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      true,
+      false,
+      false,
+      false,
+      false,
+      true,
+      false,
+      true,
+      false,
+      true,
+      true,
+      false
+    ]
+  },
+  "hash": "81ddef64ca484a512325656c55a59d7f81b3601f3e1bc10528dfc7e4e71b2ece"
+}

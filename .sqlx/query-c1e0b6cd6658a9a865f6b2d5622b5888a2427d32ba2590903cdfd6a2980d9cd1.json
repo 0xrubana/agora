@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE quality.reinterview SET compared = $2, matched = $3, differences = $4, compared_at = now()\n         WHERE repeat_id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Int4",
+        "Int4",
+        "TextArray"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "c1e0b6cd6658a9a865f6b2d5622b5888a2427d32ba2590903cdfd6a2980d9cd1"
+}

@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE quality.quality_flag SET closed_at = now(), closed_by = $2\n             WHERE response_id = $1 AND closed_at IS NULL",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "d513a7ac8f64cf5002bd37a7a07702220f645ab16b7c77a977e9c00795d6373a"
+}

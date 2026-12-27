@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE export.job SET status = $3, decided_by = $4\n         WHERE id = $1 AND campaign_id = $2 AND status = 'menunggu_izin' AND requested_by <> $4",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Text",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "fdaa92dfad05dfc9d4fea8911dafc4be124360e7a497ad6dc6e05730ffa4beed"
+}

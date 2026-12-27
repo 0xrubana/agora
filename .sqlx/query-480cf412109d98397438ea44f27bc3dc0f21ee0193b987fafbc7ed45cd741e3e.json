@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO response.response\n             (id, org_id, campaign_id, stage_id, form_id, form_version, unit_id, kind, region_code,\n              channel, holder, counted)\n         SELECT $1, org_id, campaign_id, stage_id, form_id, form_version, unit_id, 'ulang',\n                region_code, 'petugas', $3, false\n         FROM response.response WHERE id = $2",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "480cf412109d98397438ea44f27bc3dc0f21ee0193b987fafbc7ed45cd741e3e"
+}

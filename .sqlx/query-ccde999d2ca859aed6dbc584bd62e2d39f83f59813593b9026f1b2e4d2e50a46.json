@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM response.blind_index WHERE response_id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "ccde999d2ca859aed6dbc584bd62e2d39f83f59813593b9026f1b2e4d2e50a46"
+}

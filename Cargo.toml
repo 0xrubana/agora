@@ -1,0 +1,85 @@
+[workspace]
+resolver = "3"
+members = ["crates/agora-*", "crates/modules/*"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[workspace.dependencies]
+# Inti tanpa I/O
+agora-form = { path = "crates/agora-form" }
+agora-sampling = { path = "crates/agora-sampling" }
+agora-sync-proto = { path = "crates/agora-sync-proto" }
+
+# Modul backend
+agora-iam = { path = "crates/modules/iam" }
+agora-questionnaire = { path = "crates/modules/questionnaire" }
+agora-region = { path = "crates/modules/region" }
+agora-campaign = { path = "crates/modules/campaign" }
+agora-workforce = { path = "crates/modules/workforce" }
+agora-listing = { path = "crates/modules/listing" }
+agora-assignment = { path = "crates/modules/assignment" }
+agora-sample = { path = "crates/modules/sampling" }
+agora-response = { path = "crates/modules/response" }
+agora-sync = { path = "crates/modules/sync" }
+agora-quality = { path = "crates/modules/quality" }
+agora-monitor = { path = "crates/modules/monitor" }
+agora-export = { path = "crates/modules/export" }
+agora-notify = { path = "crates/modules/notify" }
+
+agora-worker = { path = "crates/agora-worker" }
+
+# Pustaka luar
+aes-gcm = "0.11.1"
+argon2 = "0.6.0"
+axum = "0.8.9"
+csv = "1.4.0"
+dotenvy = "0.15.7"
+data-encoding = "2.11.1"
+futures-util = { version = "0.3", default-features = false }
+getrandom = "0.4.4"
+hmac = "0.13.0"
+lettre = { version = "0.11.26", default-features = false, features = ["builder", "smtp-transport", "tokio1-rustls", "ring", "webpki-roots"] }
+parquet = { version = "60.3.0", default-features = false }
+qrcode = { version = "0.15.0", default-features = false, features = ["svg"] }
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = "1.0.157"
+sha1 = "0.11.0"
+sha2 = "0.11.3"
+strsim = "0.11.1"
+sqlx = { version = "0.9.1", default-features = false, features = ["macros", "migrate", "postgres", "runtime-tokio", "time", "uuid", "json"] }
+thiserror = "2.0.24"
+time = { version = "0.3.55", features = ["serde", "formatting", "parsing", "macros", "serde-human-readable"] }
+tokio = { version = "1.55.0", features = ["macros", "rt-multi-thread", "net", "signal", "time"] }
+tower = { version = "0.5", features = ["util"] }
+utoipa = { version = "6.0.0", features = ["axum_extras", "time", "uuid"] }
+utoipa-axum = "0.3.0"
+uuid = { version = "1.30.0", features = ["serde", "v7"] }
+zip = { version = "9.10.1", default-features = false, features = ["deflate-flate2-zlib-rs"] }
+wasm-bindgen = "=0.2.131"
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+
+[workspace.lints.clippy]
+all = "warn"
+
+[profile.dev]
+# Cukup untuk jejak galat; penautan jauh lebih cepat.
+debug = "line-tables-only"
+
+# Argon2 tanpa optimasi membuat masuk dan uji lambat saat pengembangan.
+[profile.dev.package.argon2]
+opt-level = 3
+
+[profile.dev.package.blake2]
+opt-level = 3
+
+# Untuk agora-form-wasm: ukuran unduhan lebih penting daripada lama kompilasi.
+[profile.wasm]
+inherits = "release"
+opt-level = "s"
+lto = true
+codegen-units = 1

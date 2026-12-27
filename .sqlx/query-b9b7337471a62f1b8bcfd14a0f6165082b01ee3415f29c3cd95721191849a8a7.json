@@ -1,0 +1,65 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT response_id, region_code, identity, created_at FROM response.match_candidate\n         WHERE stage_id = $1 AND status = 'menunggu'\n           AND EXISTS (SELECT 1 FROM unnest($2::text[]) p WHERE starts_with(region_code, p))\n         ORDER BY created_at LIMIT 200",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "response_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "response.match_candidate",
+            "name": "response_id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "region_code",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "response.match_candidate",
+            "name": "region_code"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "identity",
+        "type_info": "Bytea",
+        "origin": {
+          "Table": {
+            "table": "response.match_candidate",
+            "name": "identity"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "created_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "response.match_candidate",
+            "name": "created_at"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "TextArray"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "b9b7337471a62f1b8bcfd14a0f6165082b01ee3415f29c3cd95721191849a8a7"
+}

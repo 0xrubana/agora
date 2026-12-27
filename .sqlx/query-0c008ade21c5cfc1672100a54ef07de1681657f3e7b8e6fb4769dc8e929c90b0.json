@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT region_code FROM listing.block WHERE campaign_id = $1 AND status <> 'disahkan'\n         ORDER BY region_code LIMIT 5 FOR SHARE",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "region_code",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "listing.block",
+            "name": "region_code"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "0c008ade21c5cfc1672100a54ef07de1681657f3e7b8e6fb4769dc8e929c90b0"
+}

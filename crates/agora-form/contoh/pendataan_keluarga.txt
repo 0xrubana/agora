@@ -1,0 +1,202 @@
+kuesioner pendataan_keluarga versi 1 {
+  bahasa id
+  judul "Pendataan keluarga"
+
+  # Bagian 1: apa yang disimpan
+  variabel {
+    kode hubungan_keluarga     { 1 "Kepala keluarga"  2 "Istri/suami"  3 "Anak"
+                                 4 "Orang tua"  5 "Lainnya" }
+    kode jenis_kelamin         { 1 "Laki-laki"  2 "Perempuan" }
+    kode status_kawin          { 1 "Belum kawin"  2 "Kawin"  3 "Cerai hidup"
+                                 4 "Cerai mati" }
+    kode status_sekolah        { 1 "Belum pernah"  2 "Masih"  3 "Tidak lagi" }
+    kode ya_tidak              { 1 "Ya"  2 "Tidak" }
+    kode status_tempat_tinggal { 1 "Milik sendiri"  2 "Sewa/kontrak"
+                                 3 "Bebas sewa"  4 "Lainnya" }
+    kode sumber_air            { 1 "Air kemasan"  2 "Ledeng"  3 "Sumur"
+                                 4 "Mata air"  5 "Lainnya" }
+
+    status tidak_tinggal_bersama "Tidak tinggal bersama"
+
+    alamat        teks    "Alamat tempat tinggal"  rahasia
+    titik         lokasi  "Titik lokasi rumah"     rahasia
+    status_rumah  pilihan status_tempat_tinggal  "Status tempat tinggal"  umum
+    status_lain   teks    "Status tempat tinggal lainnya"  terbatas
+    air_minum     pilihan sumber_air  "Sumber utama air minum"  umum
+        konsep "Sumber air yang paling banyak dipakai untuk minum."
+
+    roster art "Anggota keluarga" label nama {
+      konsep "Orang yang tercatat dalam satu keluarga dan biasanya tinggal
+              bersama, termasuk bayi dan yang sedang bepergian."
+
+      nama          teks  "Nama anggota keluarga"  rahasia
+          konsep "Nama lengkap tanpa gelar."
+      nik           teks  "Nomor Induk Kependudukan"  rahasia
+          konsep "Nomor Induk Kependudukan, 16 digit, dari KTP atau kartu keluarga."
+      hubungan      pilihan hubungan_keluarga  "Hubungan dengan kepala keluarga"  umum
+          konsep "Hubungan dengan orang yang dianggap sebagai kepala keluarga."
+      jk            pilihan jenis_kelamin  "Jenis kelamin"  umum
+      umur          bulat satuan "tahun"  "Umur"  umum
+          boleh tidak_tahu
+          konsep "Umur dalam tahun penuh pada ulang tahun terakhir."
+      kawin         pilihan status_kawin  "Status perkawinan"  umum
+          konsep "Status perkawinan pada saat pendataan."
+      sekolah       pilihan status_sekolah  "Partisipasi sekolah"  umum
+      bekerja       pilihan ya_tidak  "Bekerja seminggu terakhir"  umum
+          konsep "Melakukan pekerjaan untuk memperoleh penghasilan, paling sedikit
+                  satu jam selama seminggu terakhir."
+      pekerjaan     teks  "Pekerjaan utama"  terbatas
+          konsep "Pekerjaan dengan waktu terbanyak selama seminggu terakhir."
+      ayah_kandung  rujukan ke art di mana jk = 1 kecuali diri sendiri
+          "Ayah kandung"  umum
+          boleh tidak_tinggal_bersama, tidak_tahu
+          konsep "Ayah biologis, bukan ayah tiri atau ayah angkat."
+      ibu_kandung   rujukan ke art di mana jk = 2 kecuali diri sendiri
+          "Ibu kandung"  umum
+          boleh tidak_tinggal_bersama, tidak_tahu
+          konsep "Ibu biologis, bukan ibu tiri atau ibu angkat."
+    }
+
+    jumlah_anggota  bulat satuan "orang"  "Jumlah anggota keluarga"  umum
+        = jumlah(art)
+    jumlah_bekerja  bulat satuan "orang"  "Jumlah anggota yang bekerja"  umum
+        = jumlah(art di mana bekerja = 1)
+  }
+
+  # Bagian 2: apa yang ditanyakan, dan kapan
+  blok tempat "I. Keterangan tempat" {
+    alamat        "Alamat tempat tinggal"  wajib
+    titik         "Titik lokasi rumah"
+  }
+
+  blok anggota "II. Anggota keluarga" daftar art {
+    nama          "Siapa nama anggota ke-{urutan}?"  wajib
+    nik           "NIK {nama}"
+    hubungan      "Hubungan {nama} dengan kepala keluarga"  wajib
+    jk            "Jenis kelamin {nama}"  wajib
+    umur          "Berapa umur {nama}?"  wajib
+                  mandiri "Umur {nama} pada ulang tahun terakhir"
+    kawin         "Status perkawinan {nama}"  wajib  jika umur >= 10
+    sekolah       "Apakah {nama} masih bersekolah?"  wajib  jika umur >= 5
+    bekerja       "Apakah {nama} bekerja seminggu terakhir?"  wajib  jika umur >= 15
+    pekerjaan     "Apa pekerjaan utama {nama}?"  wajib  jika bekerja = 1
+  }
+
+  blok orang_tua "III. Orang tua kandung" untuk setiap art {
+    ayah_kandung  "Siapa ayah kandung {nama}?"  wajib
+    ibu_kandung   "Siapa ibu kandung {nama}?"  wajib
+  }
+
+  blok rumah "IV. Perumahan" {
+    status_rumah  "Status tempat tinggal"  wajib
+    status_lain   "Sebutkan status lainnya"  wajib  jika status_rumah = 4
+    air_minum     "Sumber utama air minum"  wajib
+  }
+
+  # Bagian 3: apa yang harus diperiksa. Tulis kondisi yang salah, bukan yang benar.
+  rule untuk art {
+    R01 galat umur < 0 atau umur > 120
+        pada umur  saat mengisi
+        "Umur harus 0 sampai 120"
+    R02 peringatan umur > 98 dan umur <= 120
+        pada umur  saat mengisi  minta alasan
+        "Pastikan umur {nama}"
+        nama "Umur sangat tua"
+    R03 peringatan hubungan = 1 dan umur < 15
+        pada umur  saat mengisi  minta alasan
+        "Kepala keluarga berumur di bawah 15 tahun"
+    R05 galat ayah_kandung.umur - umur < 15
+        pada ayah_kandung  saat mengisi
+        "Selisih umur {nama} dan ayah kandungnya, {ayah_kandung.nama}, minimal 15 tahun"
+        nama "Selisih umur ayah kandung"
+    R06 galat ibu_kandung.umur - umur < 15
+        pada ibu_kandung  saat mengisi
+        "Selisih umur {nama} dan ibu kandungnya, {ibu_kandung.nama}, minimal 15 tahun"
+        nama "Selisih umur ibu kandung"
+    R07 galat panjang(nik) != 16
+        pada nik  saat mengisi
+        "NIK harus 16 digit"
+    R08 peringatan ganda(nik)
+        pada nik  di server
+        "NIK {nama} juga tercatat di dokumen lain"
+  }
+
+  rule {
+    R04 galat jumlah(art di mana hubungan = 1) != 1
+        pada hubungan  saat kirim
+        "Harus ada tepat satu kepala keluarga"
+  }
+
+  uji "umur 99 meminta alasan" {
+    isi art[0] { nama "Siti", umur 99 }
+    harap R02 pada art[0]
+    harap tanpa R01 pada art[0]
+  }
+  uji "umur 121 ditolak" {
+    isi art[0] { umur 121 }
+    harap R01 pada art[0]
+    harap tanpa R02 pada art[0]
+  }
+  uji "umur kosong tidak membunyikan rule" {
+    isi art[0] { nama "Siti", hubungan 1 }
+    harap tanpa R01
+    harap tanpa R03
+    harap sembunyi bekerja pada art[0]
+  }
+  uji "umur tidak tahu tetap menanyakan pekerjaan" {
+    isi art[0] { nama "Siti", umur tidak_tahu }
+    harap tampil bekerja pada art[0]
+    harap tanpa R01
+  }
+  uji "kepala keluarga berumur 14" {
+    isi art[0] { nama "Andi", hubungan 1, umur 14 }
+    harap R03 pada art[0]
+  }
+  uji "selisih umur ibu kurang dari 15" {
+    isi art[0] { nama "Siti", jk 2, umur 30 }
+    isi art[1] { nama "Andi", jk 1, umur 18, ibu_kandung art[0] }
+    harap R06 pada art[1]
+    harap tanpa R06 pada art[0]
+  }
+  uji "selisih tepat 15 diterima" {
+    isi art[0] { nama "Siti", jk 2, umur 30 }
+    isi art[1] { nama "Rina", jk 2, umur 15, ibu_kandung art[0] }
+    harap tanpa R06 pada art[1]
+  }
+  uji "anak lebih tua dari ayahnya" {
+    isi art[0] { nama "Budi", jk 1, umur 30 }
+    isi art[1] { nama "Tono", jk 1, umur 40, ayah_kandung art[0] }
+    harap R05 pada art[1]
+  }
+  uji "umur ibu tidak diketahui" {
+    isi art[0] { nama "Siti", jk 2, umur tidak_tahu }
+    isi art[1] { nama "Andi", jk 1, umur 18, ibu_kandung art[0] }
+    harap tanpa R06
+  }
+  uji "ibu tidak tinggal bersama" {
+    isi art[0] { nama "Andi", jk 1, umur 18, ibu_kandung tidak_tinggal_bersama }
+    harap tanpa R06
+  }
+  uji "NIK 15 digit ditolak" {
+    isi art[0] { nama "Siti", nik "317401010101000" }
+    isi art[1] { nama "Budi", nik "3174010101010001" }
+    harap R07 pada art[0]
+    harap tanpa R07 pada art[1]
+  }
+  uji "dua kepala keluarga" {
+    isi art[0] { hubungan 1 }
+    isi art[1] { hubungan 1 }
+    harap R04
+  }
+  uji "anak kecil tidak ikut dihitung bekerja" {
+    isi art[0] { umur 40, bekerja 1 }
+    isi art[1] { umur 7 }
+    harap sembunyi bekerja pada art[1]
+    harap jumlah_anggota = 2
+    harap jumlah_bekerja = 1
+  }
+  uji "status rumah lainnya" {
+    isi { status_rumah 4 }
+    harap tampil status_lain
+  }
+}

@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE iam.user_account\n         SET password_hash = $1, must_change_password = true, totp_enabled = false,\n             totp_secret = NULL, updated_at = now()\n         WHERE id = $2 AND org_id = $3",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "abfce2d4307db4de8aa296869bc83fa0494d95634e6b858f1459a7ccea8dd565"
+}

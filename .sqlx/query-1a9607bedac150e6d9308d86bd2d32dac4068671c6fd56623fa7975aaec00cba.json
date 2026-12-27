@@ -1,0 +1,53 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT region_code, user_id, deadline FROM assignment.assignment\n         WHERE stage_id = $1 AND response_id IS NULL AND ($2::uuid IS NULL OR user_id = $2)\n         ORDER BY region_code",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "region_code",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "assignment.assignment",
+            "name": "region_code"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "user_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "assignment.assignment",
+            "name": "user_id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "deadline",
+        "type_info": "Date",
+        "origin": {
+          "Table": {
+            "table": "assignment.assignment",
+            "name": "deadline"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      true
+    ]
+  },
+  "hash": "1a9607bedac150e6d9308d86bd2d32dac4068671c6fd56623fa7975aaec00cba"
+}

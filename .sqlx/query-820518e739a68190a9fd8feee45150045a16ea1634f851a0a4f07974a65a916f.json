@@ -1,0 +1,18 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE iam.user_account SET email = $1, name = $2, active = $3, updated_at = now()\n         WHERE id = $4 AND org_id = $5",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text",
+        "Bool",
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "820518e739a68190a9fd8feee45150045a16ea1634f851a0a4f07974a65a916f"
+}

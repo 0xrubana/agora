@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO iam.login_attempt AS a (email, attempts, window_start)\n         VALUES ($1, 1, now())\n         ON CONFLICT (email) DO UPDATE SET\n             attempts = CASE WHEN a.window_start < now() - interval '15 minutes'\n                             THEN 1 ELSE least(a.attempts + 1, 1000) END,\n             window_start = CASE WHEN a.window_start < now() - interval '15 minutes'\n                                 THEN now() ELSE a.window_start END\n         RETURNING attempts",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "attempts",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "iam.login_attempt",
+            "name": "attempts"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "6b757351e57b9c103879b74c5f3d98086a77155384f86e04136bf53c6e75eaf8"
+}

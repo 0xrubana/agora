@@ -1,0 +1,19 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO response.media AS m (id, response_id, mime, size, digest, content)\n         VALUES ($1, $2, $3, $4, $5, $6)\n         ON CONFLICT (id) DO UPDATE SET size = m.size WHERE m.response_id = $2 AND m.digest = $5",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Text",
+        "Int4",
+        "Bytea",
+        "Bytea"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "1d877b5ea55b07ccb939b473e9c5cb68a98de5c30f2d04f4f3333cb39e7ac541"
+}

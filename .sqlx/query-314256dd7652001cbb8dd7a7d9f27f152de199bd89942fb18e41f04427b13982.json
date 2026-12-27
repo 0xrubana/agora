@@ -1,0 +1,124 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT r.region_code, r.holder, count(*) AS \"total!\",\n                  count(*) FILTER (WHERE r.status = 'dikerjakan') AS \"in_progress!\",\n                  count(*) FILTER (WHERE r.status = 'terkirim') AS \"waiting!\",\n                  count(*) FILTER (WHERE r.status = 'dikembalikan') AS \"returned!\",\n                  count(*) FILTER (WHERE r.status IN ('disetujui', 'final')) AS \"approved!\",\n                  count(*) FILTER (WHERE r.status = 'tanpa_respons') AS \"nonresponse!\",\n                  count(*) FILTER (WHERE r.submitted_at IS NOT NULL) AS \"sent!\",\n                  count(*) FILTER (WHERE r.decided_at IS NOT NULL) AS \"ever_reviewed!\",\n                  count(*) FILTER (WHERE EXISTS (\n                      SELECT 1 FROM response.status_change c\n                      WHERE c.response_id = r.id AND c.to_status = 'dikembalikan')) AS \"ever_returned!\",\n                  coalesce(sum(r.active_seconds) FILTER (WHERE r.submitted_at IS NOT NULL), 0) AS \"active_seconds!\",\n                  max(r.last_event_at) AS last_event,\n                  min(r.submitted_at) FILTER (WHERE r.status = 'terkirim') AS oldest_waiting\n           FROM response.response r\n           WHERE r.stage_id = $1 AND r.kind = 'utama' AND r.counted\n           GROUP BY r.region_code, r.holder",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "region_code",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "response.response",
+            "name": "region_code"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "holder",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "response.response",
+            "name": "holder"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "total!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 3,
+        "name": "in_progress!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 4,
+        "name": "waiting!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 5,
+        "name": "returned!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 6,
+        "name": "approved!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 7,
+        "name": "nonresponse!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 8,
+        "name": "sent!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 9,
+        "name": "ever_reviewed!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 10,
+        "name": "ever_returned!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 11,
+        "name": "active_seconds!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 12,
+        "name": "last_event",
+        "type_info": "Timestamptz",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 13,
+        "name": "oldest_waiting",
+        "type_info": "Timestamptz",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      true,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "314256dd7652001cbb8dd7a7d9f27f152de199bd89942fb18e41f04427b13982"
+}

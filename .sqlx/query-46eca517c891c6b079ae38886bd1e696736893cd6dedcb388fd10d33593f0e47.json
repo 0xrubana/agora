@@ -1,0 +1,145 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT id, name, target, method, frame_id, parent_id, seed, algorithm, drawn_at,\n                  (SELECT count(*) FROM sample.sample_unit u WHERE u.draw_id = d.id AND u.status = 'terpilih') AS \"selected!\",\n                  (SELECT count(*) FROM sample.sample_unit u WHERE u.draw_id = d.id AND u.status = 'cadangan') AS \"reserves!\",\n                  (SELECT count(*) FROM sample.replacement r WHERE r.draw_id = d.id AND r.status = 'menunggu') AS \"waiting!\"\n           FROM sample.sample_draw d WHERE campaign_id = $1 ORDER BY drawn_at DESC",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "sample.sample_draw",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "name",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "sample.sample_draw",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "target",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "sample.sample_draw",
+            "name": "target"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "method",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "sample.sample_draw",
+            "name": "method"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "frame_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "sample.sample_draw",
+            "name": "frame_id"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "parent_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "sample.sample_draw",
+            "name": "parent_id"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "seed",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "sample.sample_draw",
+            "name": "seed"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "algorithm",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "sample.sample_draw",
+            "name": "algorithm"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "drawn_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "sample.sample_draw",
+            "name": "drawn_at"
+          }
+        }
+      },
+      {
+        "ordinal": 9,
+        "name": "selected!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 10,
+        "name": "reserves!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 11,
+        "name": "waiting!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      true,
+      true,
+      false,
+      false,
+      false,
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "46eca517c891c6b079ae38886bd1e696736893cd6dedcb388fd10d33593f0e47"
+}

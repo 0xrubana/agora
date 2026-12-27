@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO listing.unit_version (unit_id, revision, size, active, identity, changed_by)\n         SELECT id, revision, size, active, identity, $2 FROM listing.unit WHERE id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "c84691bbf09ff5111e85e7adf67b6ab5adf2590b30c8eaaa8d5ab16dbd3a49a5"
+}

@@ -1,0 +1,24 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO listing.unit (id, org_id, campaign_id, region_code, code, kind, stratum, size,\n                                   identity, match_key, source, created_by)\n         SELECT id, $1, $2, region, code, kind, stratum, size, identity, key, 'unggahan', $3\n         FROM unnest($4::uuid[], $5::text[], $6::text[], $7::text[], $8::text[], $9::int[],\n                     $10::bytea[], $11::bytea[])\n              AS u (id, region, code, kind, stratum, size, identity, key)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Uuid",
+        "UuidArray",
+        "TextArray",
+        "TextArray",
+        "TextArray",
+        "TextArray",
+        "Int4Array",
+        "ByteaArray",
+        "ByteaArray"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "89f8d409b57ab6ef0ae937e507069c0416dc37698b5750a8d93e110e40101522"
+}

@@ -1,0 +1,18 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE questionnaire.form_version\n         SET content = $1, digest = $2, published_by = $3, published_at = now()\n         WHERE form_id = $4 AND number = $5",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text",
+        "Uuid",
+        "Uuid",
+        "Int4"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "f6046694d9bb50c13564798842053bde299233c5310f4f29557ac600cd27ff8f"
+}

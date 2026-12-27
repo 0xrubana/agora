@@ -1,0 +1,21 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO assignment.assignment\n                 (id, campaign_id, stage_id, response_id, region_code, user_id, deadline, assigned_by)\n             VALUES ($1, $2, $3, $4, $5, $6, $7, $8)\n             ON CONFLICT (id) DO UPDATE SET user_id = $6, deadline = coalesce($7, assignment.deadline),\n                 assigned_by = $8, updated_at = now()",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Uuid",
+        "Uuid",
+        "Text",
+        "Uuid",
+        "Date",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "dadfdbb33f28688173084a67a50cb39add8c89b4505f07f5c65bb0521663e409"
+}

@@ -1,0 +1,170 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT s.id, c.org_id, s.campaign_id, c.code AS campaign_code, c.name AS campaign_name,\n                c.status, s.kind, s.name, s.form_id, s.form_version, s.starts_on, s.ends_on, c.regions\n         FROM campaign.stage s JOIN campaign.campaign c ON c.id = s.campaign_id\n         WHERE c.status = 'berjalan' ORDER BY s.campaign_id, s.position",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "campaign.stage",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "org_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "campaign.campaign",
+            "name": "org_id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "campaign_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "campaign.stage",
+            "name": "campaign_id"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "campaign_code",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "campaign.campaign",
+            "name": "code"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "campaign_name",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "campaign.campaign",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "status",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "campaign.campaign",
+            "name": "status"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "kind",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "campaign.stage",
+            "name": "kind"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "name",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "campaign.stage",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "form_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "campaign.stage",
+            "name": "form_id"
+          }
+        }
+      },
+      {
+        "ordinal": 9,
+        "name": "form_version",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "campaign.stage",
+            "name": "form_version"
+          }
+        }
+      },
+      {
+        "ordinal": 10,
+        "name": "starts_on",
+        "type_info": "Date",
+        "origin": {
+          "Table": {
+            "table": "campaign.stage",
+            "name": "starts_on"
+          }
+        }
+      },
+      {
+        "ordinal": 11,
+        "name": "ends_on",
+        "type_info": "Date",
+        "origin": {
+          "Table": {
+            "table": "campaign.stage",
+            "name": "ends_on"
+          }
+        }
+      },
+      {
+        "ordinal": 12,
+        "name": "regions",
+        "type_info": "TextArray",
+        "origin": {
+          "Table": {
+            "table": "campaign.campaign",
+            "name": "regions"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      true,
+      true,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "4610facc3c0881f514dc3fef754d7c39b8e9af89ed06ee8d1324ec8bff14c5e9"
+}

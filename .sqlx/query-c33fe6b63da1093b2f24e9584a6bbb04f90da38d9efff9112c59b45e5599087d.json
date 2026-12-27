@@ -1,0 +1,100 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT r.draw_id, r.position, u.region_code, u.stratum, u.probability, d.method, r.requested_by\n           FROM sample.replacement r\n           JOIN sample.sample_unit u ON u.draw_id = r.draw_id AND u.position = r.position\n           JOIN sample.sample_draw d ON d.id = r.draw_id\n           WHERE r.id = $1 AND r.status = 'menunggu' FOR UPDATE OF r, d",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "draw_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "sample.replacement",
+            "name": "draw_id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "position",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "sample.replacement",
+            "name": "position"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "region_code",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "sample.sample_unit",
+            "name": "region_code"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "stratum",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "sample.sample_unit",
+            "name": "stratum"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "probability",
+        "type_info": "Float8",
+        "origin": {
+          "Table": {
+            "table": "sample.sample_unit",
+            "name": "probability"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "method",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "sample.sample_draw",
+            "name": "method"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "requested_by",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "sample.replacement",
+            "name": "requested_by"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "c33fe6b63da1093b2f24e9584a6bbb04f90da38d9efff9112c59b45e5599087d"
+}

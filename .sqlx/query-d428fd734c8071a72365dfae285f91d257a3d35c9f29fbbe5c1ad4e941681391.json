@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE notify.notification SET status = $2, error = $3,\n                    sent_at = CASE WHEN $2 = 'terkirim' THEN now() END WHERE id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "d428fd734c8071a72365dfae285f91d257a3d35c9f29fbbe5c1ad4e941681391"
+}

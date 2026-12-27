@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO iam.session (token_hash, user_id, expires_at, verified)\n         SELECT $1, id, $2, NOT totp_enabled FROM iam.user_account\n         WHERE id = $3 AND password_hash = $4 AND active\n         FOR SHARE",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Bytea",
+        "Timestamptz",
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "23a85b7fc85c7af61cd022b1d4cdd9fc8df2388eaddcac965780193dbe805f79"
+}

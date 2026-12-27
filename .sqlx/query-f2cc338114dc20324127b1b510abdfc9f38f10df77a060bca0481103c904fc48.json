@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO workforce.team_member (campaign_id, worker_id, team_id)\n         SELECT DISTINCT $1::uuid, m, $2::uuid FROM unnest($3::uuid[]) m",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "UuidArray"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "f2cc338114dc20324127b1b510abdfc9f38f10df77a060bca0481103c904fc48"
+}

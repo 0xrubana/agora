@@ -1,0 +1,76 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT unit_id, code, region_code, stratum, size FROM listing.frame_unit\n         WHERE frame_id = $1 ORDER BY position",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "unit_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "listing.frame_unit",
+            "name": "unit_id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "code",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "listing.frame_unit",
+            "name": "code"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "region_code",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "listing.frame_unit",
+            "name": "region_code"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "stratum",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "listing.frame_unit",
+            "name": "stratum"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "size",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "listing.frame_unit",
+            "name": "size"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "214db4d00b99a25f5e1ccad07f45e768d7a6e443ddfd5c080083061ac1110482"
+}

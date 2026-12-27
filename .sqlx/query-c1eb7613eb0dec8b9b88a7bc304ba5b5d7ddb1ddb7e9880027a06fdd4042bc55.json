@@ -1,0 +1,22 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO region.region (id, org_id, code, name, level, parent_code, stratum, size, valid_from, area)\n         SELECT n.id, $1, n.code, n.name, n.level, n.parent, n.stratum, n.size, $2,\n                -- Poligon versi sebelumnya dipakai sampai ada yang baru.\n                (SELECT o.area FROM region.region o WHERE o.org_id = $1 AND o.code = n.code\n                 ORDER BY o.valid_from DESC LIMIT 1)\n         FROM unnest($3::uuid[], $4::text[], $5::text[], $6::text[], $7::text[], $8::text[], $9::int[])\n              AS n (id, code, name, level, parent, stratum, size)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Date",
+        "UuidArray",
+        "TextArray",
+        "TextArray",
+        "TextArray",
+        "TextArray",
+        "TextArray",
+        "Int4Array"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "c1eb7613eb0dec8b9b88a7bc304ba5b5d7ddb1ddb7e9880027a06fdd4042bc55"
+}

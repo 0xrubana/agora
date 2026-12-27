@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE response.response SET unit_id = $2, region_code = $3, counted = true WHERE id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "934be114293dfdf99874d6e203ce0a2b83c4f927e8390e957bba93ed64e86e32"
+}

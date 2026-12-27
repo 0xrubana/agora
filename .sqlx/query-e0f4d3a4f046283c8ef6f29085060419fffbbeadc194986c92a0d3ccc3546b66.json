@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO campaign.stage (id, campaign_id, position, kind, name, form_id, form_version,\n                                     starts_on, ends_on, completion_pct)\n         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Int4",
+        "Text",
+        "Text",
+        "Uuid",
+        "Int4",
+        "Date",
+        "Date",
+        "Int4"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "e0f4d3a4f046283c8ef6f29085060419fffbbeadc194986c92a0d3ccc3546b66"
+}

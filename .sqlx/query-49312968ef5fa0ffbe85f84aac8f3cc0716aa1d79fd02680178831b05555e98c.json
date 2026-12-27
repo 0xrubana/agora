@@ -1,0 +1,22 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO response.access_link\n             (id, org_id, campaign_id, stage_id, kind, unit_id, region_code, token_hash, code_hash,\n              expires_at, created_by)\n         SELECT l.id, $1, $2, $3, 'unik', l.unit, r.region_code, l.token, l.code, $4, $5\n         FROM unnest($6::uuid[], $7::uuid[], $8::bytea[], $9::bytea[]) AS l (id, unit, token, code)\n         JOIN response.response r ON r.stage_id = $3 AND r.unit_id = l.unit AND r.kind = 'utama'\n         WHERE r.holder IS NULL AND r.status IN ('ditugaskan', 'dikerjakan', 'dikembalikan')\n         ON CONFLICT DO NOTHING",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Uuid",
+        "Timestamptz",
+        "Uuid",
+        "UuidArray",
+        "UuidArray",
+        "ByteaArray",
+        "ByteaArray"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "49312968ef5fa0ffbe85f84aac8f3cc0716aa1d79fd02680178831b05555e98c"
+}

@@ -1,0 +1,88 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT origin_id, repeat_id, compared, matched, differences, created_at\n         FROM quality.reinterview WHERE stage_id = $1 ORDER BY created_at DESC",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "origin_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "quality.reinterview",
+            "name": "origin_id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "repeat_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "quality.reinterview",
+            "name": "repeat_id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "compared",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "quality.reinterview",
+            "name": "compared"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "matched",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "quality.reinterview",
+            "name": "matched"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "differences",
+        "type_info": "TextArray",
+        "origin": {
+          "Table": {
+            "table": "quality.reinterview",
+            "name": "differences"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "created_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "quality.reinterview",
+            "name": "created_at"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      true,
+      true,
+      true,
+      false
+    ]
+  },
+  "hash": "91fb3080e8d2529f6f3b65a14e435477bf8c3cba133b124e8e6b58d8d49c403d"
+}

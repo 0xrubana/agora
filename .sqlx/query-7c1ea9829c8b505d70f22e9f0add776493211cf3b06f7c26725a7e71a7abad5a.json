@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT draw_id FROM sample.stage_draw WHERE stage_id = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "draw_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "sample.stage_draw",
+            "name": "draw_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "7c1ea9829c8b505d70f22e9f0add776493211cf3b06f7c26725a7e71a7abad5a"
+}

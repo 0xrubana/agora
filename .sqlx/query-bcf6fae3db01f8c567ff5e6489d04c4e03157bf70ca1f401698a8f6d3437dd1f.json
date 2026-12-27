@@ -1,0 +1,40 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT unit_a, unit_b FROM listing.distinct_pair WHERE unit_a = ANY($1)",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "unit_a",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "listing.distinct_pair",
+            "name": "unit_a"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "unit_b",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "listing.distinct_pair",
+            "name": "unit_b"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "UuidArray"
+      ]
+    },
+    "nullable": [
+      false,
+      false
+    ]
+  },
+  "hash": "bcf6fae3db01f8c567ff5e6489d04c4e03157bf70ca1f401698a8f6d3437dd1f"
+}

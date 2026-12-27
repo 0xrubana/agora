@@ -1,0 +1,22 @@
+[package]
+name = "agora-questionnaire"
+description = "M04 Kuesioner: penyimpanan, versi, dan penerbitan"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+agora-form.workspace = true
+agora-iam.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+sqlx.workspace = true
+thiserror.workspace = true
+time.workspace = true
+tokio.workspace = true
+utoipa.workspace = true
+uuid.workspace = true

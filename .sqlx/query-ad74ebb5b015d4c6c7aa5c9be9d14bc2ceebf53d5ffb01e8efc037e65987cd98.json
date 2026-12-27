@@ -1,0 +1,18 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO listing.frame (id, campaign_id, version, units, digest, frozen_by)\n         SELECT $1, $2, coalesce(max(version), 0) + 1, $3, $4, $5 FROM listing.frame WHERE campaign_id = $2",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Int4",
+        "Text",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "ad74ebb5b015d4c6c7aa5c9be9d14bc2ceebf53d5ffb01e8efc037e65987cd98"
+}

@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE quality.review_note SET resolved_at = now() WHERE response_id = $1 AND resolved_at IS NULL",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "6e2cc81e7f4dfea9de19742784e6e370ca94c97c6e67b084e111d50e4eaad605"
+}

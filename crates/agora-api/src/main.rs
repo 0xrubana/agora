@@ -1,0 +1,89 @@
+use agora_api::{AppState, MIGRATOR, app, openapi};
+use agora_iam::{Vault, tenant};
+use sqlx::{
+    Connection,
+    postgres::{PgConnectOptions, PgConnection},
+};
+
+const USAGE: &str = r#"Pemakaian:
+  agora-api                                    menjalankan server
+  agora-api buat-admin <email> "<nama>" [organisasi]
+  agora-api openapi                            mencetak skema OpenAPI"#;
+
+#[tokio::main]
+async fn main() -> Result<(), Box<dyn std::error::Error>> {
+    dotenvy::dotenv().ok();
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    let args: Vec<&str> = args.iter().map(String::as_str).collect();
+
+    match args[..] {
+        [] => serve().await,
+        ["openapi"] => {
+            println!("{}", serde_json::to_string_pretty(&openapi())?);
+            Ok(())
+        }
+        ["buat-admin", email, name] => create_admin(email, name, "Organisasi utama").await,
+        ["buat-admin", email, name, org] => create_admin(email, name, org).await,
+        ["buat-admin", ..] => {
+            usage_error("buat-admin perlu email dan nama; nama ditulis dalam tanda kutip.")
+        }
+        _ => usage_error("Perintah tidak dikenal."),
+    }
+}
+
+fn usage_error(message: &str) -> ! {
+    eprintln!("{message}\n\n{USAGE}");
+    std::process::exit(2);
+}
+
+/// Kunci enkripsi identitas. Tanpa kunci yang sama, data lama tidak bisa dibuka lagi.
+fn vault() -> Result<Vault, Box<dyn std::error::Error>> {
+    let key = std::env::var("AGORA_KEY").map_err(|_| {
+        "AGORA_KEY belum diatur. Buat dengan `openssl rand -hex 32`, simpan di .env, dan \
+         cadangkan di tempat aman."
+    })?;
+    Ok(Vault::new(&key)?)
+}
+
+async fn connect() -> Result<AppState, Box<dyn std::error::Error>> {
+    let url = std::env::var("DATABASE_URL").map_err(|_| "DATABASE_URL belum diatur")?;
+    let options: PgConnectOptions = url.parse()?;
+    // Migrasi memakai pemilik basis data; selebihnya memakai peran agora_app.
+    let mut owner = PgConnection::connect_with(&options).await?;
+    MIGRATOR.run(&mut owner).await?;
+    owner.close().await?;
+    Ok(AppState::new(tenant::pool(20, options), vault()?))
+}
+
+async fn create_admin(
+    email: &str,
+    name: &str,
+    org: &str,
+) -> Result<(), Box<dyn std::error::Error>> {
+    let state = connect().await?;
+    let created = tenant::system(agora_iam::create_admin(&state.cx.db, org, email, name)).await?;
+    println!("Admin dibuat: {}", created.user.email);
+    println!("Kata sandi sementara: {}", created.temporary_password);
+    Ok(())
+}
+
+async fn serve() -> Result<(), Box<dyn std::error::Error>> {
+    let state = connect().await?;
+    let addr = std::env::var("AGORA_API_ADDR").unwrap_or_else(|_| "127.0.0.1:8080".into());
+    let listener = tokio::net::TcpListener::bind(&addr).await?;
+    println!("agora-api: http://{}", listener.local_addr()?);
+    // `AGORA_WORKER=off` bila agora-worker dijalankan terpisah.
+    if std::env::var("AGORA_WORKER").as_deref() != Ok("off") {
+        let mailer = agora_worker::mailer_from_env()?;
+        if mailer.is_none() {
+            println!("agora-api: AGORA_SMTP_URL belum diatur; surel menunggu di antrean");
+        }
+        tokio::spawn(agora_worker::run(state.cx.clone(), mailer));
+    }
+    axum::serve(listener, app(state))
+        .with_graceful_shutdown(async {
+            let _ = tokio::signal::ctrl_c().await;
+        })
+        .await?;
+    Ok(())
+}

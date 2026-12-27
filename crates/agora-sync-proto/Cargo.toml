@@ -1,0 +1,16 @@
+[package]
+name = "agora-sync-proto"
+description = "Tipe pesan bersama server dan perangkat"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+agora-form.workspace = true
+serde.workspace = true
+time.workspace = true
+utoipa.workspace = true
+uuid.workspace = true

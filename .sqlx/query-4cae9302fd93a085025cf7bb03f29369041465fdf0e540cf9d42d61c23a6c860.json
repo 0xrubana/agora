@@ -1,0 +1,101 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT r.id, r.draw_id, u.code, u.region_code, r.reason, r.requested_by, r.requested_at\n         FROM sample.replacement r\n         JOIN sample.sample_unit u ON u.draw_id = r.draw_id AND u.position = r.position\n         JOIN sample.sample_draw d ON d.id = r.draw_id\n         WHERE d.campaign_id = $1 AND r.status = 'menunggu'\n           AND EXISTS (SELECT 1 FROM unnest($2::text[]) p WHERE starts_with(u.region_code, p))\n         ORDER BY r.requested_at",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "sample.replacement",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "draw_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "sample.replacement",
+            "name": "draw_id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "code",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "sample.sample_unit",
+            "name": "code"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "region_code",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "sample.sample_unit",
+            "name": "region_code"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "reason",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "sample.replacement",
+            "name": "reason"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "requested_by",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "sample.replacement",
+            "name": "requested_by"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "requested_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "sample.replacement",
+            "name": "requested_at"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "TextArray"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "4cae9302fd93a085025cf7bb03f29369041465fdf0e540cf9d42d61c23a6c860"
+}

@@ -1,0 +1,53 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT id, code, region_code FROM listing.unit\n         WHERE campaign_id = $1 AND active AND kind <> 'bangunan'\n           AND EXISTS (SELECT 1 FROM unnest($2::text[]) p WHERE starts_with(region_code, p))\n         ORDER BY region_code, code",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "listing.unit",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "code",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "listing.unit",
+            "name": "code"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "region_code",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "listing.unit",
+            "name": "region_code"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "TextArray"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "1c0a9a7d1f0ff73fb96d9035a1dbd7364ef91a73bcc400fb2ff691609e18923f"
+}

@@ -1,0 +1,116 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT code, name, level, parent_code, stratum, size, valid_from,\n                  area IS NOT NULL AS \"has_area!\",\n                  (SELECT count(*) FROM region.region c\n                   WHERE c.org_id = r.org_id AND c.parent_code = r.code AND c.valid_to IS NULL) AS \"children!\"\n           FROM region.region r\n           WHERE org_id = $1 AND valid_to IS NULL AND CASE WHEN $3 = ''\n               THEN coalesce(parent_code, '') = $2\n               ELSE starts_with(lower(code), $3) OR strpos(lower(name), $3) > 0 END\n           ORDER BY code LIMIT 500",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "code",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "region.region",
+            "name": "code"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "name",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "region.region",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "level",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "region.region",
+            "name": "level"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "parent_code",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "region.region",
+            "name": "parent_code"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "stratum",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "region.region",
+            "name": "stratum"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "size",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "region.region",
+            "name": "size"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "valid_from",
+        "type_info": "Date",
+        "origin": {
+          "Table": {
+            "table": "region.region",
+            "name": "valid_from"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "has_area!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 8,
+        "name": "children!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      true,
+      false,
+      true,
+      false,
+      null,
+      null
+    ]
+  },
+  "hash": "89b76be2ccacffda31082b1ad5f600714026f3d86915a6eaf4f9a72f22e59074"
+}

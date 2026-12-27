@@ -1,0 +1,189 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT l.id, l.kind, l.label, l.unit_id, l.region_code, l.expires_at, l.quota, l.used,\n                  l.verification, l.revoked_at, l.opened_at, l.reminded_at, l.generation,\n                  (SELECT r.status FROM response.response r\n                   WHERE r.stage_id = l.stage_id AND r.unit_id = l.unit_id AND r.kind = 'utama') AS status,\n                  (SELECT count(*) FROM response.response r\n                   WHERE r.link_id = l.id AND r.submitted_at IS NOT NULL) AS \"submitted!\"\n           FROM response.access_link l\n           WHERE l.stage_id = $1 AND l.kind = $2\n             AND EXISTS (SELECT 1 FROM unnest($3::text[]) p WHERE starts_with(l.region_code, p))\n           ORDER BY l.region_code, l.created_at, l.id LIMIT 100 OFFSET $4",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "response.access_link",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "kind",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "response.access_link",
+            "name": "kind"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "label",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "response.access_link",
+            "name": "label"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "unit_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "response.access_link",
+            "name": "unit_id"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "region_code",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "response.access_link",
+            "name": "region_code"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "expires_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "response.access_link",
+            "name": "expires_at"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "quota",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "response.access_link",
+            "name": "quota"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "used",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "response.access_link",
+            "name": "used"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "verification",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "response.access_link",
+            "name": "verification"
+          }
+        }
+      },
+      {
+        "ordinal": 9,
+        "name": "revoked_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "response.access_link",
+            "name": "revoked_at"
+          }
+        }
+      },
+      {
+        "ordinal": 10,
+        "name": "opened_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "response.access_link",
+            "name": "opened_at"
+          }
+        }
+      },
+      {
+        "ordinal": 11,
+        "name": "reminded_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "response.access_link",
+            "name": "reminded_at"
+          }
+        }
+      },
+      {
+        "ordinal": 12,
+        "name": "generation",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "response.access_link",
+            "name": "generation"
+          }
+        }
+      },
+      {
+        "ordinal": 13,
+        "name": "status",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 14,
+        "name": "submitted!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "TextArray",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      true,
+      false,
+      false,
+      true,
+      false,
+      false,
+      true,
+      true,
+      true,
+      false,
+      null,
+      null
+    ]
+  },
+  "hash": "5653eb88e1deae4578cdea471af39eb876bae8c1eb1aca52b54f8a93703bb3ca"
+}

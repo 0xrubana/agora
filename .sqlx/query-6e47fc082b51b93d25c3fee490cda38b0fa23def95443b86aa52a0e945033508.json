@@ -1,0 +1,12 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE export.job SET content = NULL WHERE content IS NOT NULL AND finished_at < now() - interval '7 days'",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": []
+  },
+  "hash": "6e47fc082b51b93d25c3fee490cda38b0fa23def95443b86aa52a0e945033508"
+}

@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE response.access_link SET revoked_at = now()\n         WHERE id = $1 AND stage_id = $2 AND revoked_at IS NULL",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "a74b52b7f438050b20caf7df1d138536b052dc4cecc8cb460074ac0a067ab7d6"
+}

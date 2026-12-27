@@ -1,0 +1,42 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT i.code, i.label FROM region.reference_item i\n         JOIN region.reference_list l ON l.id = i.list_id\n         WHERE l.org_id = $1 AND l.code = $2\n           AND (starts_with(lower(i.code), $3) OR strpos(lower(i.label), $3) > 0)\n         ORDER BY i.position LIMIT 200",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "code",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "region.reference_item",
+            "name": "code"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "label",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "region.reference_item",
+            "name": "label"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false,
+      false
+    ]
+  },
+  "hash": "531cfc04b6c9e63d1a1e4cad74a4d2d1ad83d4d7f5115fd540e55dc60af9772c"
+}

@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE response.response SET resume_hash = NULL\n         WHERE stage_id = $1 AND unit_id = $2 AND kind = 'utama'",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "561b5916ffdeaa99a5ec18be97a21032d35a1322baee75df90648d942364cb84"
+}

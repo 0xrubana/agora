@@ -1,0 +1,119 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT id, kind, name, form_id, form_version, starts_on, ends_on, completion_pct,\n                  (SELECT coalesce(sum(target), 0) FROM campaign.stage_target t\n                   WHERE t.stage_id = s.id) AS \"target!\"\n           FROM campaign.stage s WHERE campaign_id = $1 ORDER BY position",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "campaign.stage",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "kind",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "campaign.stage",
+            "name": "kind"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "name",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "campaign.stage",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "form_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "campaign.stage",
+            "name": "form_id"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "form_version",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "campaign.stage",
+            "name": "form_version"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "starts_on",
+        "type_info": "Date",
+        "origin": {
+          "Table": {
+            "table": "campaign.stage",
+            "name": "starts_on"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "ends_on",
+        "type_info": "Date",
+        "origin": {
+          "Table": {
+            "table": "campaign.stage",
+            "name": "ends_on"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "completion_pct",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "campaign.stage",
+            "name": "completion_pct"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "target!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      true,
+      true,
+      false,
+      false,
+      false,
+      null
+    ]
+  },
+  "hash": "aedc9b2d08c94b37a1842af2659ad0d33af50b32cbedaa968e80673240d635e6"
+}

@@ -1,0 +1,22 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO response.response\n             (id, org_id, campaign_id, stage_id, form_id, form_version, channel, unit_id, region_code)\n         SELECT u.id, $1, $2, $3, $4, $5, $6, u.unit, u.region\n         FROM unnest($7::uuid[], $8::uuid[], $9::text[]) AS u (id, unit, region)\n         ON CONFLICT DO NOTHING",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Uuid",
+        "Uuid",
+        "Int4",
+        "Text",
+        "UuidArray",
+        "UuidArray",
+        "TextArray"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "7ff28ec60c4fdf397cfc2d207a13f0a9006b54f60ec571bab5adc9011efe9eb5"
+}

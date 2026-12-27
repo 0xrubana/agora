@@ -1,0 +1,24 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT count(*) AS \"count!\" FROM iam.user_account\n           WHERE org_id = $1 AND (strpos(lower(name), $2) > 0 OR strpos(email, $2) > 0)",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "count!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "918fd06375e90f6e1d4da06f6675f32f816c8519c77676f19e02a90456e2a082"
+}

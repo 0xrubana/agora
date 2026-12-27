@@ -1,0 +1,131 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT u.id, u.org_id, u.email, u.name, u.active, u.must_change_password, u.totp_enabled,\n                  s.verified, o.require_two_factor,\n                  ARRAY(SELECT role FROM iam.role_grant WHERE user_id = u.id) AS \"roles!\"\n           FROM iam.session s JOIN iam.user_account u ON u.id = s.user_id JOIN iam.org o ON o.id = u.org_id\n           WHERE s.token_hash = $1 AND s.expires_at > now() AND u.active",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "iam.user_account",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "org_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "iam.user_account",
+            "name": "org_id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "email",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "iam.user_account",
+            "name": "email"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "name",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "iam.user_account",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "active",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "iam.user_account",
+            "name": "active"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "must_change_password",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "iam.user_account",
+            "name": "must_change_password"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "totp_enabled",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "iam.user_account",
+            "name": "totp_enabled"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "verified",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "iam.session",
+            "name": "verified"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "require_two_factor",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "iam.org",
+            "name": "require_two_factor"
+          }
+        }
+      },
+      {
+        "ordinal": 9,
+        "name": "roles!",
+        "type_info": "TextArray",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Bytea"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      null
+    ]
+  },
+  "hash": "cb424b977ba6870c18016be026597aed46bd6483e558d6886274a28134dc3b34"
+}

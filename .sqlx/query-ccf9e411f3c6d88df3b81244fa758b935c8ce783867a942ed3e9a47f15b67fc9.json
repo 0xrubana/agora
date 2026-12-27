@@ -1,0 +1,83 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT t.id, t.name, t.supervisor_id, w.name AS supervisor, t.max_members,\n                  (SELECT count(*) FROM workforce.team_member m WHERE m.team_id = t.id) AS \"members!\"\n           FROM workforce.team t JOIN workforce.worker w ON w.id = t.supervisor_id\n           WHERE t.campaign_id = $1 ORDER BY t.name",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "workforce.team",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "name",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "workforce.team",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "supervisor_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "workforce.team",
+            "name": "supervisor_id"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "supervisor",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "workforce.worker",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "max_members",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "workforce.team",
+            "name": "max_members"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "members!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      null
+    ]
+  },
+  "hash": "ccf9e411f3c6d88df3b81244fa758b935c8ce783867a942ed3e9a47f15b67fc9"
+}

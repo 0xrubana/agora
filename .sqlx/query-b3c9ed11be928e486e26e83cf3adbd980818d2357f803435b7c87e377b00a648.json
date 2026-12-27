@@ -1,0 +1,29 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO response.rate AS r (key, hits, window_start) VALUES ($1, 1, now())\n         ON CONFLICT (key) DO UPDATE SET\n             hits = CASE WHEN r.window_start < now() - make_interval(secs => $2)\n                         THEN 1 ELSE least(r.hits + 1, 1000000) END,\n             window_start = CASE WHEN r.window_start < now() - make_interval(secs => $2)\n                                 THEN now() ELSE r.window_start END\n         RETURNING hits",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "hits",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "response.rate",
+            "name": "hits"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Bytea",
+        "Float8"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "b3c9ed11be928e486e26e83cf3adbd980818d2357f803435b7c87e377b00a648"
+}

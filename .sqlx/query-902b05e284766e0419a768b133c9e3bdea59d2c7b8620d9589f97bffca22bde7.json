@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE export.job SET status = 'selesai', finished_at = now(), content = $2,\n                        documents = $3, suppressed = $4 WHERE id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Bytea",
+        "Int4",
+        "Int4"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "902b05e284766e0419a768b133c9e3bdea59d2c7b8620d9589f97bffca22bde7"
+}

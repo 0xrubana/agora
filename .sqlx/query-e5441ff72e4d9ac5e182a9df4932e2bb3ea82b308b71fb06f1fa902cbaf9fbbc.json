@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO sample.stage_draw (stage_id, draw_id) VALUES ($1, $2)\n         ON CONFLICT (stage_id) DO UPDATE SET draw_id = excluded.draw_id",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "e5441ff72e4d9ac5e182a9df4932e2bb3ea82b308b71fb06f1fa902cbaf9fbbc"
+}
