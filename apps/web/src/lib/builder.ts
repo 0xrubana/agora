@@ -70,9 +70,25 @@ function dropLists(m: ModelLengkap) {
 	m.daftar_kode = m.daftar_kode.filter((l) => m.variabel.some((v) => v.daftar_kode === l.kode));
 }
 
+/** Bagian ganjil berada di dalam tanda kutip, jadi bukan nama variabel. */
+const mentions = (formula: string | undefined, code: string) =>
+	!!formula?.split('"').some((part, i) => i % 2 === 0 && new RegExp(`\\b${code}\\b`).test(part));
+
+/** Aturan dan syarat tampil yang memakai satu variabel. */
+export function dependents(m: ModelLengkap, code: string) {
+	return {
+		rules: m.rule.filter((r) => r.pada === code || mentions(r.bila, code)),
+		questions: m.blok.flatMap((b) => b.pertanyaan).filter((q) => q.variabel !== code && mentions(q.tampil_bila, code))
+	};
+}
+
+/** Aturan yang memakai pertanyaan ini ikut dihapus, dan syarat tampil yang memakainya dikosongkan. */
 export function removeQuestion(m: ModelLengkap, block: BlokLengkap, index: number) {
 	const [q] = block.pertanyaan.splice(index, 1);
 	if (!q || m.blok.some((b) => b.pertanyaan.some((x) => x.variabel === q.variabel))) return;
+	const { rules, questions } = dependents(m, q.variabel);
+	m.rule = m.rule.filter((r) => !rules.includes(r));
+	for (const other of questions) delete other.tampil_bila;
 	m.variabel = m.variabel.filter((v) => v.kode !== q.variabel);
 	dropLists(m);
 }
@@ -142,6 +158,23 @@ export function renameVariable(m: ModelLengkap, from: string, to: string) {
 			if ('nilai' in h) h.nilai.variabel = same(h.nilai.variabel);
 		}
 	}
+}
+
+/** Membuang rujukan skenario uji ke pertanyaan, daftar, atau aturan yang sudah tidak ada. */
+export function tidyScenarios(m: ModelLengkap) {
+	const variable = (code: string) => m.variabel.some((v) => v.kode === code);
+	const row = (baris?: BarisUji) => !baris || m.roster.some((r) => r.kode === baris.roster);
+	for (const u of m.uji) {
+		u.isi = u.isi.filter((isi) => row(isi.baris));
+		for (const isi of u.isi) isi.nilai = isi.nilai.filter(([code]) => variable(code));
+		u.isi = u.isi.filter((isi) => isi.baris || isi.nilai.length);
+		u.harap = u.harap.filter((h) => {
+			if (!row(h.baris)) return false;
+			if ('rule' in h) return m.rule.some((r) => r.kode === h.rule.kode);
+			return variable('nilai' in h ? h.nilai.variabel : h.pertanyaan.variabel);
+		});
+	}
+	m.uji = m.uji.filter((u) => u.harap.length);
 }
 
 /** Skenario uji dari isian pratinjau: jawabannya, dan aturan mana yang muncul. */

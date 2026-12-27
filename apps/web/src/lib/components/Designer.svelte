@@ -3,7 +3,7 @@
 	import { beforeNavigate } from '$app/navigation';
 	import { enhance } from '$app/forms';
 	import type { Schemas } from '@agora/api-client';
-	import { emptyAnswers, Engine, FormFiller, loadEngine, parseForm, writeForm, type Isian, type Laporan, type Mode, type Model } from '@agora/form-ui';
+	import { emptyAnswers, Engine, FormFiller, loadEngine, parseForm, writeForm, type Isian, type Laporan, type Mode, type Model, type ModelLengkap, type Uji } from '@agora/form-ui';
 	import { scenario } from '#lib/builder.ts';
 	import Builder from './builder/Builder.svelte';
 	import SourceEditor from './SourceEditor.svelte';
@@ -32,6 +32,9 @@
 	let report = $state.raw<Laporan>();
 	// Versi terakhir yang tanpa galat, supaya pratinjau tidak hilang saat sedang mengetik.
 	let good = $state.raw<{ engine: Engine; model: Model }>();
+	/** Apakah pratinjau sudah sama dengan teks sekarang. */
+	let current = $state(true);
+	let scenarios = $state.raw<Uji[]>([]);
 	let failure = $state('');
 	let editor: SourceEditor | undefined = $state();
 
@@ -44,11 +47,40 @@
 	function inspect() {
 		const engine = new Engine(source, version.previous_source);
 		report = engine.report;
-		if (engine.report.model) {
-			const old = good;
-			good = { engine, model: engine.report.model };
-			old?.engine.free();
-		} else engine.free();
+		const parsed = parseForm(source);
+		if (parsed) scenarios = parsed.uji;
+		current = show(engine) || (!!parsed?.uji.length && show(withoutScenarios(parsed)));
+	}
+
+	/** Memakai mesin ini untuk pratinjau bila kuesionernya tanpa galat. */
+	function show(engine: Engine | undefined): boolean {
+		if (!engine?.report.model) {
+			engine?.free();
+			return false;
+		}
+		const old = good;
+		good = { engine, model: engine.report.model };
+		old?.engine.free();
+		return true;
+	}
+
+	/** Skenario uji yang salah tidak perlu menahan pratinjau. */
+	function withoutScenarios(model: ModelLengkap): Engine | undefined {
+		try {
+			return new Engine(writeForm({ ...model, uji: [] }), version.previous_source);
+		} catch {
+			return undefined;
+		}
+	}
+
+	function removeScenario(index: number) {
+		const model = parseForm(source);
+		const name = model?.uji[index]?.nama;
+		if (!model || !confirm(`Hapus skenario uji "${name}"?`)) return;
+		if (source.includes('#') && !confirm('Komentar di teks kuesioner akan hilang. Lanjutkan?')) return;
+		model.uji.splice(index, 1);
+		changed(writeForm(model));
+		rewritten++;
 	}
 
 	let ready = false;
@@ -241,15 +273,18 @@
 						<p>Tidak ada masalah.</p>
 					{/if}
 				{:else if tab === 'uji'}
-					{#if errors}
-						<p>Skenario dijalankan setelah semua galat diperbaiki.</p>
-					{:else if report.uji.length}
+					{#if errors}<p class="alert mb-4">Skenario dijalankan setelah semua galat diperbaiki. Skenario yang tidak terpakai lagi bisa dihapus.</p>{/if}
+					{#if scenarios.length}
 						<ul class="grid gap-3 text-sm">
-							{#each report.uji as u (u.nama)}
-								<li>
-									<span class={['badge mr-1', u.lulus ? 'badge-ok' : 'badge-danger']}>{u.lulus ? 'Lulus' : 'Gagal'}</span>
-									{u.nama}
-									{#each u.masalah as text, i (i)}<p class="hint mt-1">{text}</p>{/each}
+							{#each scenarios as s, i (i)}
+								{const u = $derived(errors ? undefined : report.uji[i])}
+								<li class="flex items-start justify-between gap-3">
+									<div>
+										{#if u}<span class={['badge mr-1', u.lulus ? 'badge-ok' : 'badge-danger']}>{u.lulus ? 'Lulus' : 'Gagal'}</span>{/if}
+										{s.nama}
+										{#each u?.masalah ?? [] as text, n (n)}<p class="hint mt-1">{text}</p>{/each}
+									</div>
+									{#if !readonly}<button type="button" class="link shrink-0 text-danger" aria-label={`Hapus skenario ${s.nama}`} onclick={() => removeScenario(i)}>Hapus</button>{/if}
 								</li>
 							{/each}
 						</ul>
@@ -257,10 +292,10 @@
 						<p>Belum ada skenario uji. Isi pratinjau, lalu pilih Jadikan skenario uji.</p>
 					{/if}
 				{:else}
-					{#if errors}
+					{#if errors && !current}
 						<p class="alert mb-4">
-							{good ? 'Pratinjau ini dari teks terakhir yang tanpa galat.' : 'Pratinjau muncul setelah semua galat diperbaiki.'}
-							Lihat tab Masalah.
+							{good ? 'Pratinjau belum mengikuti perubahan terakhir, karena kuesioner masih punya galat.' : 'Pratinjau muncul setelah semua galat diperbaiki.'}
+							<button type="button" class="link" onclick={() => (tab = 'masalah')}>Lihat {errors} masalah</button>
 						</p>
 					{/if}
 					{#if good}

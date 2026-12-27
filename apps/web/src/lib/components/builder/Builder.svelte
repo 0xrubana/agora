@@ -3,7 +3,7 @@
 	import ArrowUp from '@lucide/svelte/icons/arrow-up';
 	import { parseForm, writeForm, type ModelLengkap } from '@agora/form-ui';
 	import Field from '#lib/components/Field.svelte';
-	import { addBlock, addQuestion, KINDS, removeBlock, removeQuestion, type Kind } from '#lib/builder.ts';
+	import { addBlock, addQuestion, dependents, KINDS, removeBlock, removeQuestion, tidyScenarios, type Kind } from '#lib/builder.ts';
 	import QuestionEditor from './QuestionEditor.svelte';
 	import RuleEditor from './RuleEditor.svelte';
 
@@ -25,6 +25,7 @@
 
 	function edit(change: () => void) {
 		change();
+		tidyScenarios(model);
 		changed = true;
 		try {
 			onchange(writeForm($state.snapshot(model) as ModelLengkap));
@@ -36,6 +37,17 @@
 	function move<T>(items: T[], index: number, by: number) {
 		const [item] = items.splice(index, 1);
 		if (item !== undefined) items.splice(index + by, 0, item);
+	}
+
+	function warning(code: string) {
+		const { rules, questions } = dependents(model, code);
+		return [
+			'Hapus pertanyaan ini?',
+			rules.length && `Aturan ${rules.map((r) => r.kode).join(', ')} memakainya dan ikut dihapus.`,
+			questions.length && `${questions.length} pertanyaan lain yang bergantung padanya akan selalu ditanyakan.`
+		]
+			.filter(Boolean)
+			.join('\n\n');
 	}
 
 	let adding = $state<number | 'blok' | null>(null);
@@ -82,7 +94,7 @@
 					<div class="mb-2 flex items-center gap-1">
 						<input class="min-h-11 w-full rounded-lg border border-transparent bg-transparent px-2 text-lg font-bold hover:border-control focus:border-teal focus:bg-white" aria-label="Judul bagian" value={block.judul[lang] ?? ''} oninput={(e) => edit(() => (block.judul[lang] = e.currentTarget.value))} />
 						{@render mover(`bagian ${block.judul[lang]}`, b, model.blok.length, (by) => edit(() => move(model.blok, b, by)))}
-						<button type="button" class="link px-2 text-sm text-danger" onclick={() => confirm(`Hapus bagian ${block.judul[lang]} beserta pertanyaannya?`) && edit(() => removeBlock(model, b))}>Hapus</button>
+						<button type="button" class="link px-2 text-sm text-danger" onclick={() => confirm(`Hapus bagian ${block.judul[lang]} beserta pertanyaannya? Aturan yang memakai pertanyaan itu ikut dihapus.`) && edit(() => removeBlock(model, b))}>Hapus</button>
 					</div>
 					{#if list}<p class="hint mb-2 px-2">{block.cara === 'daftar_baris' ? `Daftar ${(list.label[lang] ?? '').toLowerCase()}, barisnya ditambah pengisi` : `Ditanyakan untuk setiap ${(list.label[lang] ?? '').toLowerCase()}`}</p>{/if}
 					<ul class="grid gap-2">
@@ -99,7 +111,7 @@
 									</div>
 									{#if open === v.id}
 										<QuestionEditor {model} question={q} variable={v} variables={model.variabel.filter((x) => x.kode !== v.kode && (!x.roster || x.roster === block.roster))} {edit} />
-										<div class="px-4 pb-4"><button type="button" class="btn btn-danger" disabled={list?.label_baris === v.kode} onclick={() => confirm('Hapus pertanyaan ini?') && edit(() => removeQuestion(model, block, i))}>Hapus pertanyaan</button></div>
+										<div class="px-4 pb-4"><button type="button" class="btn btn-danger" disabled={list?.label_baris === v.kode} onclick={() => confirm(warning(v.kode)) && edit(() => removeQuestion(model, block, i))}>Hapus pertanyaan</button></div>
 									{/if}
 								</li>
 							{/if}
