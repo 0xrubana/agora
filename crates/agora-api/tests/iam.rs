@@ -1,4 +1,4 @@
-//! Uji lewat HTTP dengan basis data sungguhan. Perlu DATABASE_URL.
+//! Tests over HTTP against a real database. Needs DATABASE_URL.
 
 mod common;
 
@@ -8,7 +8,7 @@ use serde_json::{Value, json};
 use sqlx::PgPool;
 
 #[sqlx::test(migrator = "agora_api::MIGRATOR")]
-async fn healthz_dan_openapi(db: PgPool) {
+async fn healthz_and_openapi(db: PgPool) {
     let c = Client::new(db);
     let (status, body) = c.call("GET", "/healthz", "", Value::Null).await;
     assert_eq!((status, &body["status"]), (StatusCode::OK, &json!("ok")));
@@ -17,11 +17,11 @@ async fn healthz_dan_openapi(db: PgPool) {
 }
 
 #[sqlx::test(migrator = "agora_api::MIGRATOR")]
-async fn masuk_dan_keluar(db: PgPool) {
+async fn sign_in_and_out(db: PgPool) {
     let c = Client::new(db);
     c.admin("A", "admin@a.id").await;
 
-    // Email tidak peka huruf besar; akun tak dikenal dan sandi salah tidak bisa dibedakan.
+    // Emails are case-insensitive; an unknown account and a wrong password are indistinguishable.
     let token = c.token(" Admin@A.id ", PASSWORD).await;
     let wrong = c.login("admin@a.id", "salah").await;
     assert_eq!(wrong.0, StatusCode::UNAUTHORIZED);
@@ -40,7 +40,7 @@ async fn masuk_dan_keluar(db: PgPool) {
 }
 
 #[sqlx::test(migrator = "agora_api::MIGRATOR")]
-async fn sesi_kedaluwarsa_ditolak(db: PgPool) {
+async fn expired_session_is_rejected(db: PgPool) {
     let c = Client::new(db);
     let token = c.admin("A", "admin@a.id").await;
     sqlx::query("UPDATE iam.session SET expires_at = now() - interval '1 second'")
@@ -52,7 +52,7 @@ async fn sesi_kedaluwarsa_ditolak(db: PgPool) {
 }
 
 #[sqlx::test(migrator = "agora_api::MIGRATOR")]
-async fn percobaan_masuk_dibatasi(db: PgPool) {
+async fn sign_in_attempts_are_limited(db: PgPool) {
     let c = Client::new(db);
     c.admin("A", "admin@a.id").await;
     for email in ["admin@a.id", "tidak-ada@a.id"] {
@@ -70,14 +70,14 @@ async fn percobaan_masuk_dibatasi(db: PgPool) {
 }
 
 #[sqlx::test(migrator = "agora_api::MIGRATOR")]
-async fn sandi_sementara_wajib_diganti(db: PgPool) {
+async fn temporary_password_must_be_changed(db: PgPool) {
     let c = Client::new(db);
     let admin = agora_iam::create_admin(
         &c.db,
         "A",
         "admin@a.id",
         "Admin",
-        agora_iam::Role::AdminSistem,
+        agora_iam::Role::SystemAdmin,
     )
     .await;
     let temporary = admin.unwrap().temporary_password;
@@ -86,7 +86,7 @@ async fn sandi_sementara_wajib_diganti(db: PgPool) {
 
     let (status, body) = c.call("GET", "/v1/users", &token, Value::Null).await;
     assert_eq!(status, StatusCode::FORBIDDEN);
-    assert_eq!(body["code"], "wajib_ganti_sandi");
+    assert_eq!(body["code"], "must_change_password");
 
     for (current, new) in [
         ("salah", PASSWORD),
@@ -103,7 +103,7 @@ async fn sandi_sementara_wajib_diganti(db: PgPool) {
 
     let (status, _) = c.call("GET", "/v1/users", &token, Value::Null).await;
     assert_eq!(status, StatusCode::OK);
-    // Sesi lain berakhir, dan sandi sementara tidak berlaku lagi.
+    // Other sessions end, and the temporary password stops working.
     let (status, _) = c.call("GET", "/v1/auth/me", &other, Value::Null).await;
     assert_eq!(status, StatusCode::UNAUTHORIZED);
     let (status, _) = c.login("admin@a.id", &temporary).await;
@@ -111,17 +111,17 @@ async fn sandi_sementara_wajib_diganti(db: PgPool) {
 }
 
 #[sqlx::test(migrator = "agora_api::MIGRATOR")]
-async fn admin_mengelola_pengguna(db: PgPool) {
+async fn admin_manages_users(db: PgPool) {
     let c = Client::new(db);
     let admin = c.admin("A", "admin@a.id").await;
     let (id, temporary) = c.create(&admin, "budi@a.id", json!(["petugas"])).await;
     let budi = c.activate("budi@a.id", &temporary).await;
 
-    // Selain admin tidak bisa membuka daftar pengguna.
+    // Only admins can open the user list.
     let (status, body) = c.call("GET", "/v1/users", &budi, Value::Null).await;
     assert_eq!(
         (status, &body["code"]),
-        (StatusCode::FORBIDDEN, &json!("tidak_berhak"))
+        (StatusCode::FORBIDDEN, &json!("forbidden"))
     );
 
     let (_, page) = c.call("GET", "/v1/users?q=BUDI", &admin, Value::Null).await;
@@ -137,7 +137,7 @@ async fn admin_mengelola_pengguna(db: PgPool) {
     let (status, _) = c.call("POST", "/v1/users", &admin, body).await;
     assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
 
-    // Reset mengakhiri sesi dan memberi sandi sementara baru.
+    // A reset ends the sessions and issues a new temporary password.
     let path = format!("/v1/users/{id}");
     let reset = format!("{path}/password");
     let (status, body) = c.call("POST", &reset, &admin, Value::Null).await;
@@ -147,7 +147,7 @@ async fn admin_mengelola_pengguna(db: PgPool) {
     let temporary = body["temporary_password"].as_str().unwrap();
     let budi = c.token("budi@a.id", temporary).await;
 
-    // Menonaktifkan akun mengakhiri sesi dan menolak masuk.
+    // Deactivating an account ends its sessions and blocks sign-in.
     let body = json!({ "email": "budi@a.id", "name": "Budi S", "active": false,
                        "roles": ["pengawas", "analis", "analis"] });
     let (status, user) = c.call("PUT", &path, &admin, body).await;
@@ -160,7 +160,7 @@ async fn admin_mengelola_pengguna(db: PgPool) {
 }
 
 #[sqlx::test(migrator = "agora_api::MIGRATOR")]
-async fn admin_terakhir_dilindungi(db: PgPool) {
+async fn last_admin_is_protected(db: PgPool) {
     let c = Client::new(db);
     let admin = c.admin("A", "admin@a.id").await;
     let (_, me) = c.call("GET", "/v1/auth/me", &admin, Value::Null).await;
@@ -171,10 +171,10 @@ async fn admin_terakhir_dilindungi(db: PgPool) {
         let (status, body) = c.call("PUT", &path, &admin, body).await;
         assert_eq!(
             (status, &body["code"]),
-            (StatusCode::CONFLICT, &json!("admin_terakhir"))
+            (StatusCode::CONFLICT, &json!("last_admin"))
         );
     }
-    // Perubahan yang ditolak tidak boleh tersisa.
+    // A rejected change must leave nothing behind.
     let (status, _) = c.call("GET", "/v1/users", &admin, Value::Null).await;
     assert_eq!(status, StatusCode::OK);
 
@@ -185,7 +185,7 @@ async fn admin_terakhir_dilindungi(db: PgPool) {
 }
 
 #[sqlx::test(migrator = "agora_api::MIGRATOR")]
-async fn organisasi_lain_tidak_terlihat(db: PgPool) {
+async fn other_organisations_are_invisible(db: PgPool) {
     let c = Client::new(db);
     let a = c.admin("A", "admin@a.id").await;
     let b = c.admin("B", "admin@b.id").await;
@@ -206,7 +206,7 @@ async fn organisasi_lain_tidak_terlihat(db: PgPool) {
 }
 
 #[sqlx::test(migrator = "agora_api::MIGRATOR")]
-async fn akun_bawaan_dan_superadmin(db: PgPool) {
+async fn default_accounts_and_superadmin(db: PgPool) {
     use agora_api::seed::{ACCOUNTS, default_accounts};
     use agora_iam::tenant::system;
 
@@ -218,7 +218,7 @@ async fn akun_bawaan_dan_superadmin(db: PgPool) {
     let again = system(default_accounts(&c.cx, Some("sandi yang lain"))).await;
     assert_eq!(again.unwrap(), None, "tidak menimpa pengguna yang ada");
 
-    // Setiap akun bisa langsung dipakai.
+    // Every account is usable right away.
     let mut tokens = vec![];
     for (email, ..) in ACCOUNTS {
         let token = c.token(email, "sandi untuk uji").await;
@@ -230,7 +230,7 @@ async fn akun_bawaan_dan_superadmin(db: PgPool) {
         panic!()
     };
 
-    // Superadmin menembus peran apa pun; admin sistem tidak.
+    // A superadmin passes every role check; a system admin does not.
     for path in [
         "/v1/forms",
         "/v1/workers",
@@ -245,7 +245,7 @@ async fn akun_bawaan_dan_superadmin(db: PgPool) {
     let workers = c.ok("GET", "/v1/workers", root, Value::Null).await;
     assert_eq!(workers.as_array().unwrap().len(), 2, "{workers}");
 
-    // Admin sistem tidak bisa mengangkat diri atau mengambil alih superadmin.
+    // A system admin cannot promote themselves or take over a superadmin.
     let body = json!({ "email": "admin@agora.local", "name": "A", "active": true, "roles": ["superadmin"] });
     for (method, path, body) in [
         ("PUT", format!("/v1/users/{admin_id}"), body.clone()),

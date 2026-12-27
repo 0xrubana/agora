@@ -1,18 +1,18 @@
-import { applyChange, uuid, type Peristiwa } from './events.ts';
-import type { Isian, Perubahan } from './types.ts';
+import { applyChange, uuid, type AnswerEvent } from './events.ts';
+import type { Answers, Change } from './types.ts';
 
 const DELAY = 800;
 const RETRY = 10_000;
 const BATCH = 200;
 
 /**
- * Antrean perubahan isian. Setiap peristiwa ber-ID unik, jadi aman dikirim ulang. Yang belum
- * terkirim disimpan di tab ini saja, supaya muat ulang halaman tidak menghilangkannya dan
- * jawabannya tidak tertinggal di komputer bersama.
+ * Queue of answer changes. Every event has a unique ID, so resending is safe. Unsent events are kept
+ * in this tab only, so that reloading the page does not lose them and answers do not stay behind on
+ * a shared computer.
  */
 export class EventQueue {
-	#events: Peristiwa[];
-	/** Banyaknya peristiwa di depan yang sedang dikirim, jadi tidak boleh digabung lagi. */
+	#events: AnswerEvent[];
+	/** Number of leading events being sent, which must not be merged any more. */
 	#sending = 0;
 	#running: Promise<boolean> | undefined;
 	#timer: ReturnType<typeof setTimeout> | undefined;
@@ -20,7 +20,7 @@ export class EventQueue {
 	#send: (body: string) => Promise<Response>;
 	pending = $state(0);
 	offline = $state(false);
-	/** Ditolak server; mengulang tidak akan membantu. */
+	/** Rejected by the server; retrying will not help. */
 	rejected = $state('');
 
 	constructor(key: string, send: (body: string) => Promise<Response>) {
@@ -31,22 +31,22 @@ export class EventQueue {
 		if (this.pending) this.#later(0);
 	}
 
-	/** Memasang perubahan yang belum sempat terkirim ke isian dari server. */
-	restore(isian: Isian): Isian {
-		for (const event of this.#events) applyChange(isian, event.perubahan);
-		return isian;
+	/** Applies changes that were not sent yet to the answers from the server. */
+	restore(answers: Answers): Answers {
+		for (const event of this.#events) applyChange(answers, event.change);
+		return answers;
 	}
 
-	add(perubahan: Perubahan) {
+	add(change: Change) {
 		const last = this.#events.at(-1);
-		const old = last?.perubahan;
+		const old = last?.change;
 		const same =
 			this.#events.length > this.#sending &&
-			((old?.jenis === 'jawab' && perubahan.jenis === 'jawab' && old.variabel === perubahan.variabel && old.baris === perubahan.baris) ||
-				(old?.jenis === 'alasan' && perubahan.jenis === 'alasan' && old.kunci === perubahan.kunci));
+			((old?.kind === 'jawab' && change.kind === 'jawab' && old.variable === change.variable && old.row === change.row) ||
+				(old?.kind === 'alasan' && change.kind === 'alasan' && old.key === change.key));
 		if (same) this.#events.pop();
-		// Lepas dari proxy Svelte, supaya peristiwa lama tidak ikut berubah.
-		this.#events.push({ id: uuid(), waktu: new Date().toISOString(), perubahan: JSON.parse(JSON.stringify(perubahan)) });
+		// Detached from the Svelte proxy, so older events do not change along.
+		this.#events.push({ id: uuid(), when: new Date().toISOString(), change: JSON.parse(JSON.stringify(change)) });
 		this.#store();
 		this.#later(DELAY);
 	}
@@ -57,7 +57,7 @@ export class EventQueue {
 			if (this.pending) sessionStorage.setItem(this.#key, JSON.stringify(this.#events));
 			else sessionStorage.removeItem(this.#key);
 		} catch {
-			// Penyimpanan penuh atau dimatikan; salinan di memori tetap dikirim.
+			// Storage is full or disabled; the copy in memory is still sent.
 		}
 	}
 
@@ -66,7 +66,7 @@ export class EventQueue {
 		if (!this.rejected) this.#timer = setTimeout(() => this.flush(), delay);
 	}
 
-	/** Mengirim semua yang tertunda. `true` bila semuanya sudah diterima server. */
+	/** Sends everything pending. `true` when the server has received it all. */
 	flush(): Promise<boolean> {
 		clearTimeout(this.#timer);
 		return (this.#running ??= this.#drain().finally(() => (this.#running = undefined)));
@@ -76,12 +76,12 @@ export class EventQueue {
 		while (this.#events.length && !this.rejected) {
 			const batch = this.#events.slice(0, BATCH);
 			this.#sending = batch.length;
-			const response = await this.#send(JSON.stringify({ peristiwa: batch })).catch(() => null);
+			const response = await this.#send(JSON.stringify({ events: batch })).catch(() => null);
 			this.#sending = 0;
 			if (!response?.ok) {
 				if (response && response.status >= 400 && response.status < 500 && response.status !== 429) {
 					const body = await response.json().catch(() => null);
-					this.rejected = body?.message ?? 'Jawaban tidak bisa disimpan. Muat ulang halaman.';
+					this.rejected = body?.message ?? 'The answers cannot be saved. Reload the page.';
 				} else {
 					this.offline = true;
 					this.#later(RETRY);

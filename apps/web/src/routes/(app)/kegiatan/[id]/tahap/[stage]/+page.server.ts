@@ -4,7 +4,7 @@ import { file, optional, text } from '#lib/server/form.ts';
 
 export const load = async ({ locals, params, parent, url }) => {
 	const { stage } = await parent();
-	const path = { id: params.tahap };
+	const path = { id: params.stage };
 	if (stage.kind === 'listing') {
 		const reviewer = locals.user?.roles.some((r) => r === 'manajer_kegiatan' || r === 'pengawas');
 		if (!reviewer) return { blocks: [], crew: [] };
@@ -23,15 +23,15 @@ export const load = async ({ locals, params, parent, url }) => {
 export const actions = {
 	targets: async ({ request, locals, params }) => {
 		const csv = await file(await request.formData());
-		const result = await locals.api.PUT('/v1/stages/{id}/targets', { params: { path: { id: params.tahap } }, body: { csv } });
+		const result = await locals.api.PUT('/v1/stages/{id}/targets', { params: { path: { id: params.stage } }, body: { csv } });
 		return reply(result, `Target ${result.data?.length} wilayah disimpan.`);
 	},
 	blocks: async ({ request, locals, params }) => {
 		const form = await request.formData();
 		const regions = form.getAll('region').map(String);
-		if (!regions.length) return { error: 'Pilih paling sedikit satu blok.' };
+		if (!regions.length) return { error: 'Choose at least one block.' };
 		const result = await locals.api.POST('/v1/stages/{id}/blocks', {
-			params: { path: { id: params.tahap } },
+			params: { path: { id: params.stage } },
 			body: { regions, to: text(form, 'to'), deadline: optional(form, 'deadline') }
 		});
 		return reply(result, `${regions.length} blok ditugaskan.`);

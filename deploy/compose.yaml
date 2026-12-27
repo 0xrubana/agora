@@ -1,4 +1,4 @@
-# Basis data untuk pengembangan lokal.
+# Database for local development.
 name: agora
 services:
   db:

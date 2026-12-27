@@ -5,7 +5,7 @@ use tokio::sync::Semaphore;
 
 use crate::IamError;
 
-/// Setiap hash Argon2 memakai sekitar 19 MB, jadi jumlah yang berjalan bersamaan dibatasi.
+/// Each Argon2 hash uses about 19 MB, so the number running at once is limited.
 static SLOTS: LazyLock<Semaphore> =
     LazyLock::new(|| Semaphore::new(std::thread::available_parallelism().map_or(2, |n| n.get())));
 
@@ -31,10 +31,10 @@ pub async fn hash(password: String) -> Result<String, IamError> {
     run(move || hash_now(&password)).await
 }
 
-/// Tanpa hash (akun tidak ada), tetap menghitung supaya waktu respons tidak membocorkan
-/// email yang terdaftar.
+/// Without a hash (no such account) it still computes one, so response times do not reveal
+/// registered emails.
 pub async fn verify(password: String, hash: Option<String>) -> Result<bool, IamError> {
-    static DUMMY: LazyLock<Option<String>> = LazyLock::new(|| hash_now("tidak dipakai").ok());
+    static DUMMY: LazyLock<Option<String>> = LazyLock::new(|| hash_now("unused").ok());
     run(move || {
         let known = hash.is_some();
         let Some(hash) = hash.or_else(|| DUMMY.clone()) else {
@@ -51,13 +51,17 @@ pub async fn verify(password: String, hash: Option<String>) -> Result<bool, IamE
 
 pub fn check_strength(password: &str) -> Result<(), IamError> {
     match password.chars().count() {
-        0..10 => Err(IamError::Invalid("Kata sandi baru minimal 10 karakter.")),
+        0..10 => Err(IamError::Invalid(
+            "The new password must have at least 10 characters.",
+        )),
         10..=128 => Ok(()),
-        _ => Err(IamError::Invalid("Kata sandi baru maksimal 128 karakter.")),
+        _ => Err(IamError::Invalid(
+            "The new password may have at most 128 characters.",
+        )),
     }
 }
 
-/// Kata sandi sementara 80 bit tanpa huruf yang mudah tertukar.
+/// An 80-bit temporary password without easily confused letters.
 pub fn temporary() -> Result<String, IamError> {
     const ALPHABET: &[u8; 32] = b"abcdefghjkmnpqrstuvwxyz023456789";
     let mut bytes = [0u8; 16];

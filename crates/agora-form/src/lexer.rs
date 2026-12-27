@@ -1,4 +1,4 @@
-//! Memecah teks kuesioner menjadi token.
+//! Splits the questionnaire text into tokens.
 
 use crate::diag::{Diag, Span};
 
@@ -50,7 +50,7 @@ pub fn lex(source: &str) -> Result<Vec<(Token, Span)>, Diag> {
             let number = source[start..at].parse().ok().filter(|n: &f64| *n < 1e15);
             Token::Num(
                 number
-                    .ok_or_else(|| Diag::error(Span::new(start, at), "Bilangan terlalu besar."))?,
+                    .ok_or_else(|| Diag::error(Span::new(start, at), "The number is too large."))?,
             )
         } else if byte == b'"' {
             let (text, end) = string(source, start)?;
@@ -63,7 +63,7 @@ pub fn lex(source: &str) -> Result<Vec<(Token, Span)>, Diag> {
             let c = source[at..].chars().next().unwrap_or(' ');
             return Err(Diag::error(
                 Span::new(at, at + c.len_utf8()),
-                format!("Tanda \"{c}\" tidak dikenal."),
+                format!("Tanda \"{c}\" is not recognised."),
             ));
         };
         tokens.push((token, Span::new(start, at)));
@@ -72,7 +72,7 @@ pub fn lex(source: &str) -> Result<Vec<(Token, Span)>, Diag> {
     Ok(tokens)
 }
 
-/// Teks boleh berganti baris; ganti baris beserta spasi di sekitarnya menjadi satu spasi.
+/// Text may span lines; a line break and the spaces around it become one space.
 fn string(source: &str, start: usize) -> Result<(String, usize), Diag> {
     let mut text = String::new();
     let mut chars = source[start + 1..].char_indices().peekable();
@@ -85,7 +85,7 @@ fn string(source: &str, start: usize) -> Result<(String, usize), Diag> {
                     let at = start + 1 + offset;
                     return Err(Diag::error(
                         Span::new(at, at + 1),
-                        "Setelah \\ hanya boleh ada \" atau \\.",
+                        "Only \" or \\ may follow \\.",
                     ));
                 }
             },
@@ -101,6 +101,6 @@ fn string(source: &str, start: usize) -> Result<(String, usize), Diag> {
     }
     Err(Diag::error(
         Span::new(start, start + 1),
-        "Teks ini belum ditutup dengan tanda kutip.",
+        "This text is not closed with a quotation mark.",
     ))
 }

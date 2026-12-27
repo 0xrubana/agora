@@ -1,23 +1,22 @@
-//! M10 Sinkronisasi: paket kerja, kirim ulang, konflik.
+//! M10 Synchronisation: work packages, resending, conflicts.
 //!
-//! Modul lain hanya boleh memanggil antarmuka publik crate ini, bukan tabelnya.
+//! Other modules may only call this crate's public interface, never its tables.
 //!
-//! Riwayat isian adalah catatan yang hanya bertambah, dan setiap peristiwa ber-ID unik.
-//! Karena satu dokumen hanya punya satu pemegang, kiriman yang tertunda atau terulang cukup
-//! diterapkan menurut urutannya.
+//! The response history is append-only and every event has a unique ID. Because a document has only
+//! one holder, delayed or repeated submissions simply need to be applied in order.
 
 use std::collections::BTreeSet;
 
 use agora_iam::{Actor, Cx, Error, common::Result};
 use agora_listing::Unit;
-use agora_response::{Answers, Author, AuthorKind, Document, DocumentFilter};
-use agora_sync_proto::Kiriman;
+use agora_response::{Author, AuthorKind, Document, DocumentAnswers, DocumentFilter};
+use agora_sync_proto::Submission;
 use serde::{Deserialize, Serialize};
 use time::Date;
 use utoipa::ToSchema;
 use uuid::Uuid;
 
-/// Kuesioner satu versi, dikirim sekali untuk semua dokumen yang memakainya.
+/// One questionnaire version, sent once for all documents that use it.
 #[derive(Debug, Serialize, ToSchema)]
 pub struct PackageForm {
     pub form_id: Uuid,
@@ -30,17 +29,17 @@ pub struct PackageItem {
     pub document: Document,
     pub unit: Option<Unit>,
     #[schema(value_type = Object)]
-    pub isian: agora_form::Isian,
+    pub answers: agora_form::Answers,
     #[schema(value_type = Option<String>, format = Date)]
     pub deadline: Option<Date>,
 }
 
-/// Semua yang dibutuhkan petugas untuk bekerja tanpa jaringan.
+/// Everything a worker needs to work without a network.
 #[derive(Debug, Serialize, ToSchema)]
 pub struct Package {
     pub forms: Vec<PackageForm>,
     pub items: Vec<PackageItem>,
-    /// Halaman berikutnya, bila masih ada.
+    /// The next page, if there is more.
     pub next_page: Option<u32>,
 }
 
@@ -48,15 +47,15 @@ pub struct Package {
 pub struct Upload {
     pub response_id: Uuid,
     #[serde(flatten)]
-    pub batch: Kiriman,
+    pub batch: Submission,
 }
 
 #[derive(Debug, Serialize, ToSchema)]
 pub struct UploadResult {
     pub response_id: Uuid,
-    /// Nomor urut peristiwa terakhir di server; kosong bila ditolak.
+    /// Sequence number of the last event on the server; empty when rejected.
     pub seq: Option<i64>,
-    /// Alasan penolakan. Perangkat harus tetap menyimpan salinannya.
+    /// Reason for the rejection. The device must keep its copy.
     pub error: Option<String>,
 }
 
@@ -77,11 +76,11 @@ pub async fn pull(cx: &Cx, actor: Actor, page: u32) -> Result<Package> {
     let mut items = vec![];
     for document in found.items {
         versions.insert((document.form_id, document.form_version));
-        let Answers { isian, .. } = agora_response::answers(cx, &document).await?;
+        let DocumentAnswers { answers, .. } = agora_response::answers(cx, &document).await?;
         items.push(PackageItem {
             unit: document.unit_id.and_then(|u| units.remove(&u)),
             deadline: deadlines.get(&document.id).copied(),
-            isian,
+            answers,
             document,
         });
     }
@@ -103,15 +102,15 @@ pub async fn pull(cx: &Cx, actor: Actor, page: u32) -> Result<Package> {
     })
 }
 
-/// Setiap dokumen diproses sendiri-sendiri, supaya satu yang ditolak tidak menahan yang lain.
+/// Each document is processed on its own, so a rejected one does not hold back the others.
 pub async fn push(cx: &Cx, actor: Actor, uploads: Vec<Upload>) -> Result<Vec<UploadResult>> {
     if uploads.len() > 200 {
         return Err(Error::Invalid(
-            "Paling banyak 200 dokumen sekali kirim.".into(),
+            "At most 200 documents per submission.".into(),
         ));
     }
     let author = Author {
-        kind: AuthorKind::Petugas,
+        kind: AuthorKind::FieldWorker,
         id: actor.user_id,
     };
     let mut results = vec![];
@@ -120,15 +119,15 @@ pub async fn push(cx: &Cx, actor: Actor, uploads: Vec<Upload>) -> Result<Vec<Upl
             let doc = agora_response::get(cx, upload.response_id).await?;
             if doc.org_id != actor.org_id || doc.holder != Some(actor.user_id) {
                 return Err(Error::Conflict(
-                    "Dokumen ini sudah dialihkan ke petugas lain.".into(),
+                    "This document was transferred to another worker.".into(),
                 ));
             }
             let stage = agora_campaign::find_stage(cx, doc.stage_id).await?;
             stage.require_running()?;
-            agora_response::push(cx, doc.id, author, &upload.batch.peristiwa).await
+            agora_response::push(cx, doc.id, author, &upload.batch.events).await
         };
         let (seq, error) = match one.await {
-            Ok(done) => (Some(done.urutan), None),
+            Ok(done) => (Some(done.last_seq), None),
             Err(e @ (Error::Database(_) | Error::Internal(_))) => return Err(e),
             Err(e) => (None, Some(e.to_string())),
         };

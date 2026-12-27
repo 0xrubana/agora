@@ -5,7 +5,7 @@
 	import SelectField from './SelectField.svelte';
 
 	let { stage, forms, campaign }: { stage?: Schemas['Stage']; forms: Schemas['FormSummary'][]; campaign: Schemas['Campaign'] } = $props();
-	// svelte-ignore state_referenced_locally -- hanya nilai awal
+	// svelte-ignore state_referenced_locally -- initial value only
 	let kind = $state<string>(stage?.kind ?? 'pendataan');
 	const chosen = $derived(stage?.form_id ? `${stage.form_id}/${stage.form_version}` : '');
 	const options = $derived.by(() => {

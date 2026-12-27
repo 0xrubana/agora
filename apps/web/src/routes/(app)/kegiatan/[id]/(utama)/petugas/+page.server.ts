@@ -33,7 +33,7 @@ export const actions = {
 			});
 			if (!last.response.ok) break;
 		}
-		return last ? reply(last, 'Petugas kegiatan disimpan.') : { error: 'Pilih paling sedikit satu petugas.' };
+		return last ? reply(last, 'Petugas kegiatan disimpan.') : { error: 'Choose at least one worker.' };
 	},
 	training: async ({ request, locals, params }) => {
 		const csv = await file(await request.formData());

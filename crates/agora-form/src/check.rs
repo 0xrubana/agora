@@ -1,4 +1,4 @@
-//! Memeriksa rujukan dan tipe, lalu menyusun bentuk siap hitung.
+//! Checks references and types, then builds the ready-to-evaluate form.
 
 use std::collections::{BTreeSet, HashMap, HashSet};
 
@@ -7,14 +7,14 @@ use crate::diag::{Diag, Span};
 use crate::expr::{Expr, Func, Kind, Op};
 use crate::model::*;
 
-/// Kuesioner yang sudah lolos pemeriksaan.
+/// A questionnaire that passed every check.
 #[derive(Debug)]
 pub struct Form {
-    pub model: Kuesioner,
+    pub model: Questionnaire,
     pub(crate) vars: Vec<Var>,
-    /// Urutan hitung: setiap variabel setelah semua yang menjadi dasarnya.
+    /// Evaluation order: every variable comes after everything it depends on.
     pub(crate) order: Vec<usize>,
-    pub(crate) blocks: Vec<Block>,
+    pub(crate) blocks: Vec<CheckedBlock>,
     pub(crate) rules: Vec<CheckedRule>,
 }
 
@@ -23,12 +23,12 @@ pub(crate) struct Var {
     pub roster: Option<usize>,
     pub ty: Ty,
     pub formula: Option<CExpr>,
-    pub question: Option<Question>,
+    pub question: Option<CheckedQuestion>,
     pub filter: Option<CExpr>,
 }
 
 #[derive(Debug)]
-pub(crate) struct Question {
+pub(crate) struct CheckedQuestion {
     pub required: bool,
     pub cond: Option<CExpr>,
     pub interview: Template,
@@ -36,7 +36,7 @@ pub(crate) struct Question {
 }
 
 #[derive(Debug)]
-pub(crate) struct Block {
+pub(crate) struct CheckedBlock {
     pub roster: Option<usize>,
     pub questions: Vec<usize>,
 }
@@ -58,7 +58,7 @@ pub(crate) enum Ty {
     Choice(usize),
     Multi(usize),
     Ref(usize),
-    /// Lokasi, foto, dan berkas lain: hanya bisa diperiksa terisi atau tidak.
+    /// Location, photo, and other files: can only be checked for being answered or not.
     Opaque,
 }
 
@@ -83,14 +83,14 @@ pub(crate) type Template = Vec<Segment>;
 #[derive(Debug)]
 pub(crate) enum Segment {
     Text(String),
-    /// `{urutan}`: nomor baris, mulai dari 1.
+    /// `{urutan}`: row number, starting at 1.
     Position,
     Var(usize),
     Field(usize, usize),
 }
 
-/// Semua masalah dikumpulkan. Bentuk siap hitung hanya ada bila tidak ada galat.
-pub fn check(model: Kuesioner) -> (Option<Form>, Vec<Diag>) {
+/// Collects every problem. The ready-to-evaluate form only exists when there are no errors.
+pub fn check(model: Questionnaire) -> (Option<Form>, Vec<Diag>) {
     let mut checker = Checker {
         diags: vec![],
         rosters: HashMap::new(),
@@ -107,7 +107,7 @@ pub fn check(model: Kuesioner) -> (Option<Form>, Vec<Diag>) {
     checker.tests();
     let order = checker.order(&vars);
     let diags = checker.diags;
-    let failed = diags.iter().any(|d| d.level == crate::diag::Tingkat::Galat);
+    let failed = diags.iter().any(|d| d.level == crate::diag::Level::Error);
     let form = (!failed).then_some(Form {
         vars,
         order,
@@ -119,7 +119,7 @@ pub fn check(model: Kuesioner) -> (Option<Form>, Vec<Diag>) {
 }
 
 struct Checker<'a> {
-    model: &'a Kuesioner,
+    model: &'a Questionnaire,
     diags: Vec<Diag>,
     rosters: HashMap<&'a str, usize>,
     lists: HashMap<&'a str, usize>,
@@ -128,7 +128,7 @@ struct Checker<'a> {
     var_rosters: Vec<Option<usize>>,
 }
 
-/// Mendaftarkan nama; yang ganda dilaporkan.
+/// Registers a name; duplicates are reported.
 fn register<'a>(
     diags: &mut Vec<Diag>,
     what: &str,
@@ -139,7 +139,7 @@ fn register<'a>(
         if names.contains_key(name) {
             diags.push(Diag::error(
                 span,
-                format!("{what} \"{name}\" sudah dipakai."),
+                format!("{what} \"{name}\" is already in use."),
             ));
         } else {
             names.insert(name, index);
@@ -162,58 +162,58 @@ impl<'a> Checker<'a> {
         let d = &mut self.diags;
         self.lists = register(
             d,
-            "Daftar kode",
-            m.daftar_kode.iter().map(|l| (l.kode.as_str(), l.span)),
+            "Code list",
+            m.code_lists.iter().map(|l| (l.code.as_str(), l.span)),
         );
         self.rosters = register(
             d,
-            "Kode roster",
-            m.roster.iter().map(|r| (r.kode.as_str(), r.span)),
+            "Roster code",
+            m.roster.iter().map(|r| (r.code.as_str(), r.span)),
         );
         self.vars = register(
             d,
-            "Kode variabel",
-            m.variabel.iter().map(|v| (v.kode.as_str(), v.span)),
+            "Variable code",
+            m.variables.iter().map(|v| (v.code.as_str(), v.span)),
         );
         register(
             d,
-            "Kode blok",
-            m.blok.iter().map(|b| (b.kode.as_str(), b.span)),
+            "CheckedBlock code",
+            m.blocks.iter().map(|b| (b.code.as_str(), b.span)),
         );
         register(
             d,
-            "Nomor rule",
-            m.rule.iter().map(|r| (r.kode.as_str(), r.span)),
+            "Rule number",
+            m.rules.iter().map(|r| (r.code.as_str(), r.span)),
         );
         register(
             d,
-            "Nama skenario",
-            m.uji.iter().map(|u| (u.nama.as_str(), u.span)),
+            "Scenario name",
+            m.scenarios.iter().map(|u| (u.name.as_str(), u.span)),
         );
-        let ids = m.variabel.iter().map(|v| (v.id.as_str(), v.span));
+        let ids = m.variables.iter().map(|v| (v.id.as_str(), v.span));
         register(
             d,
             "ID",
             ids.chain(m.roster.iter().map(|r| (r.id.as_str(), r.span))),
         );
-        let builtin = STATUS_BAWAAN
+        let builtin = BUILTIN_STATUSES
             .iter()
             .map(|(name, _)| (*name, Span::default()));
-        let custom = m.status.iter().map(|s| (s.kode.as_str(), s.span));
+        let custom = m.status.iter().map(|s| (s.code.as_str(), s.span));
         register(d, "Status", builtin.chain(custom));
 
-        for list in &m.daftar_kode {
+        for list in &m.code_lists {
             let mut seen = HashSet::new();
-            for choice in &list.pilihan {
-                if !seen.insert(choice.kode) {
+            for choice in &list.options {
+                if !seen.insert(choice.code) {
                     self.error(
                         choice.span,
-                        format!("Kode {} muncul dua kali di daftar ini.", choice.kode),
+                        format!("Code {} appears twice in this list.", choice.code),
                     );
                 }
             }
-            if list.pilihan.is_empty() {
-                self.error(list.span, "Daftar kode ini belum berisi pilihan.");
+            if list.options.is_empty() {
+                self.error(list.span, "This code list has no options yet.");
             }
         }
     }
@@ -221,29 +221,31 @@ impl<'a> Checker<'a> {
     fn roster(&mut self, name: &str, span: Span) -> Option<usize> {
         let found = self.rosters.get(name).copied();
         if found.is_none() {
-            self.error(span, format!("Roster \"{name}\" belum ada."));
+            self.error(span, format!("Roster \"{name}\" does not exist."));
         }
         found
     }
 
     fn variables(&mut self) -> Vec<Var> {
         let m = self.model;
-        // Tipe semua variabel dulu, karena rumus boleh merujuk variabel yang ditulis belakangan.
-        for v in &m.variabel {
+        // Types of all variables first, because formulas may refer to variables declared later.
+        for v in &m.variables {
             let list = |c: &mut Self, name: &str| {
                 let found = c.lists.get(name).copied();
                 if found.is_none() {
-                    c.error(v.span, format!("Daftar kode \"{name}\" belum ada."));
+                    c.error(v.span, format!("Code list \"{name}\" does not exist."));
                 }
                 found.unwrap_or(usize::MAX)
             };
-            let ty = match &v.tipe {
-                Tipe::Teks => Ty::Text,
-                Tipe::Bulat | Tipe::Desimal => Ty::Num,
-                Tipe::Tanggal => Ty::Date,
-                Tipe::Pilihan { daftar_kode } => Ty::Choice(list(self, daftar_kode)),
-                Tipe::PilihanGanda { daftar_kode } => Ty::Multi(list(self, daftar_kode)),
-                Tipe::Rujukan { ke, .. } => Ty::Ref(self.roster(ke, v.span).unwrap_or(usize::MAX)),
+            let ty = match &v.data_type {
+                DataType::Text => Ty::Text,
+                DataType::Integer | DataType::Decimal => Ty::Num,
+                DataType::Date => Ty::Date,
+                DataType::Choice { code_list } => Ty::Choice(list(self, code_list)),
+                DataType::MultipleChoice { code_list } => Ty::Multi(list(self, code_list)),
+                DataType::Reference { to_roster, .. } => {
+                    Ty::Ref(self.roster(to_roster, v.span).unwrap_or(usize::MAX))
+                }
                 _ => Ty::Opaque,
             };
             self.types.push(ty);
@@ -253,96 +255,93 @@ impl<'a> Checker<'a> {
         for r in &m.roster {
             let valid = self
                 .vars
-                .get(r.label_baris.as_str())
-                .is_some_and(|v| m.variabel[*v].roster.as_deref() == Some(&r.kode));
+                .get(r.row_label.as_str())
+                .is_some_and(|v| m.variables[*v].roster.as_deref() == Some(&r.code));
             if !valid {
                 self.error(
                     r.span,
                     format!(
-                        "Nama baris \"{}\" harus salah satu variabel di roster ini.",
-                        r.label_baris
+                        "The row name \"{}\" must be one of the variables in this roster.",
+                        r.row_label
                     ),
                 );
             }
         }
-        (0..m.variabel.len()).map(|i| self.variable(i)).collect()
+        (0..m.variables.len()).map(|i| self.variable(i)).collect()
     }
 
     fn variable(&mut self, index: usize) -> Var {
-        let v = &self.model.variabel[index];
+        let v = &self.model.variables[index];
         let (ty, roster) = (self.types[index], self.var_rosters[index]);
         if v.label.values().all(|l| l.trim().is_empty()) {
-            self.error(
-                v.span,
-                format!("Variabel \"{}\" belum punya label.", v.kode),
-            );
+            self.error(v.span, format!("Variable \"{}\" has no label yet.", v.code));
         }
-        if v.kerahasiaan.is_none() {
+        if v.confidentiality.is_none() {
             self.error(
                 v.span,
                 format!(
-                    "Tingkat kerahasiaan \"{}\" belum diisi: umum, terbatas, atau rahasia.",
-                    v.kode
+                    "The confidentiality level of \"{}\" is not set: umum, terbatas, or rahasia.",
+                    v.code
                 ),
             );
         }
-        for status in &v.status_khusus {
+        for status in &v.special_statuses {
             if status_label(self.model, status).is_none() {
                 self.error(
                     v.span,
                     format!(
-                        "Status \"{status}\" belum ada. Tambahkan di bagian variabel: \
-                         status {status} \"...\"."
+                        "Status \"{status}\" does not exist. Add it in the variables section: \
+                 status {status} \"...\"."
                     ),
                 );
             }
         }
-        if v.satuan.is_some() && ty != Ty::Num {
-            self.error(v.span, "Satuan hanya untuk tipe bulat dan desimal.");
+        if v.unit.is_some() && ty != Ty::Num {
+            self.error(v.span, "Units are only for the types bulat and desimal.");
         }
-        let filter = match (&v.tipe, ty) {
+        let filter = match (&v.data_type, ty) {
             (
-                Tipe::Rujukan {
-                    saring,
-                    kecuali_diri,
+                DataType::Reference {
+                    filter,
+                    exclude_self,
                     ..
                 },
                 Ty::Ref(target),
             ) => {
-                if *kecuali_diri && roster != Some(target) {
+                if *exclude_self && roster != Some(target) {
                     self.error(
                         v.span,
-                        "\"kecuali diri sendiri\" hanya untuk rujukan ke roster yang sama.",
+                        "\"kecuali diri sendiri\" is only for references to the same roster.",
                     );
                 }
-                saring
+                filter
                     .as_ref()
                     .and_then(|e| self.condition(e, Some(target)))
             }
             _ => None,
         };
-        let formula = v.rumus.as_ref().and_then(|e| {
+        let formula = v.formula.as_ref().and_then(|e| {
             let (formula, found) = self.expr(e, roster)?;
             if found != ty || matches!(ty, Ty::Ref(_) | Ty::Opaque) {
                 self.error(
                     e.span,
                     format!(
-                        "Rumus ini menghasilkan {}, sedangkan variabelnya bertipe {}.",
+                        "This formula yields {}, but its variable has type {}.",
                         ty_name(found),
-                        v.tipe.nama()
+                        v.data_type.name()
                     ),
                 );
             }
-            if v.tipe == Tipe::Bulat && has_fraction(e, self) {
+            if v.data_type == DataType::Integer && has_fraction(e, self) {
                 self.error(
                     e.span,
-                    "Hasil rumus ini bisa berupa pecahan. Pakai tipe desimal.",
+                    "This formula can yield a fraction. Use the type desimal.",
                 );
             }
             if uses_duplicate(e) {
                 self.error(
                     e.span,
-                    "ganda(...) hanya bisa dipakai di rule \"di server\".",
+                    "ganda(...) can only be used in \"di server\" rules.",
                 );
             }
             Some(formula)
@@ -356,53 +355,53 @@ impl<'a> Checker<'a> {
         }
     }
 
-    fn blocks(&mut self, vars: &mut [Var]) -> Vec<Block> {
+    fn blocks(&mut self, vars: &mut [Var]) -> Vec<CheckedBlock> {
         let m = self.model;
         let mut listed = HashSet::new();
         let mut blocks = vec![];
-        for block in &m.blok {
+        for block in &m.blocks {
             let roster = block
                 .roster
                 .as_deref()
                 .and_then(|r| self.roster(r, block.span));
-            match (roster, block.cara) {
-                (Some(r), Some(Cara::DaftarBaris)) if !listed.insert(r) => self.error(
+            match (roster, block.block_mode) {
+                (Some(r), Some(BlockMode::ListRows)) if !listed.insert(r) => self.error(
                     block.span,
-                    "Baris roster ini sudah didaftar di blok lain. Pakai \"untuk setiap\".",
+                    "The rows of this roster are already listed in another block. Use \"untuk setiap\".",
                 ),
-                (Some(r), Some(Cara::TiapBaris)) if !listed.contains(&r) => self.error(
+                (Some(r), Some(BlockMode::EachRow)) if !listed.contains(&r) => self.error(
                     block.span,
                     format!(
-                        "Blok \"untuk setiap\" harus ditulis setelah blok \"daftar {}\".",
-                        m.roster[r].kode
+                        "A \"untuk setiap\" block must come after the \"daftar {}\" block.",
+                        m.roster[r].code
                     ),
                 ),
                 _ => {}
             }
-            if block.pertanyaan.is_empty() {
-                self.warning(block.span, "Blok ini belum berisi pertanyaan.");
+            if block.questions.is_empty() {
+                self.warning(block.span, "This block has no questions yet.");
             }
             let mut questions = vec![];
-            for q in &block.pertanyaan {
+            for q in &block.questions {
                 if let Some(index) = self.question(q, block, roster, vars) {
                     questions.push(index);
                 }
             }
-            blocks.push(Block { roster, questions });
+            blocks.push(CheckedBlock { roster, questions });
         }
         for (index, r) in m.roster.iter().enumerate() {
             if !listed.contains(&index) {
                 self.error(
                     r.span,
-                    format!("Roster ini perlu satu blok \"daftar {}\".", r.kode),
+                    format!("This roster needs one \"daftar {}\" block.", r.code),
                 );
             }
         }
-        for (v, checked) in m.variabel.iter().zip(vars.iter()) {
-            if v.rumus.is_none() && checked.question.is_none() {
+        for (v, checked) in m.variables.iter().zip(vars.iter()) {
+            if v.formula.is_none() && checked.question.is_none() {
                 self.warning(
                     v.span,
-                    format!("Variabel \"{}\" tidak ditanyakan di blok mana pun.", v.kode),
+                    format!("Variable \"{}\" is not asked in any block.", v.code),
                 );
             }
         }
@@ -411,51 +410,51 @@ impl<'a> Checker<'a> {
 
     fn question(
         &mut self,
-        q: &Pertanyaan,
-        block: &Blok,
+        q: &Question,
+        block: &Block,
         roster: Option<usize>,
         vars: &mut [Var],
     ) -> Option<usize> {
-        let Some(&index) = self.vars.get(q.variabel.as_str()) else {
-            self.error(q.span, format!("Variabel \"{}\" belum ada.", q.variabel));
+        let Some(&index) = self.vars.get(q.variable.as_str()) else {
+            self.error(
+                q.span,
+                format!("Variable \"{}\" does not exist.", q.variable),
+            );
             return None;
         };
         if vars[index].question.is_some() {
             self.error(
                 q.span,
-                format!(
-                    "Variabel \"{}\" sudah ditanyakan di tempat lain.",
-                    q.variabel
-                ),
+                format!("Variable \"{}\" is already asked elsewhere.", q.variable),
             );
         }
-        let v = &self.model.variabel[index];
-        if v.rumus.is_some() {
-            self.error(q.span, "Variabel hitungan tidak bisa ditanyakan.");
+        let v = &self.model.variables[index];
+        if v.formula.is_some() {
+            self.error(q.span, "A computed variable cannot be asked.");
         }
         if v.roster != block.roster {
             let place = match &v.roster {
-                Some(r) => format!("blok roster \"{r}\""),
-                None => "blok tanpa roster".to_owned(),
+                Some(r) => format!("a block of roster \"{r}\""),
+                None => "a block without a roster".to_owned(),
             };
             self.error(
                 q.span,
-                format!("Variabel \"{}\" harus ditanyakan di {place}.", q.variabel),
+                format!("Variable \"{}\" must be asked in {place}.", q.variable),
             );
             return None;
         }
         let cond = q
-            .tampil_bila
+            .visible_if
             .as_ref()
             .and_then(|e| self.condition(e, roster));
-        let interview = self.template(&q.teks.wawancara, roster, q.span);
+        let interview = self.template(&q.text.interview, roster, q.span);
         let own = self.template(
-            q.teks.mandiri.as_ref().unwrap_or(&q.teks.wawancara),
+            q.text.self_completion.as_ref().unwrap_or(&q.text.interview),
             roster,
             q.span,
         );
-        vars[index].question = Some(Question {
-            required: q.wajib,
+        vars[index].question = Some(CheckedQuestion {
+            required: q.required,
             cond,
             interview,
             own,
@@ -465,7 +464,7 @@ impl<'a> Checker<'a> {
 
     fn rules(&mut self) -> Vec<CheckedRule> {
         let mut rules = vec![];
-        for rule in &self.model.rule {
+        for rule in &self.model.rules {
             let roster = match rule.roster.as_deref() {
                 Some(name) => match self.roster(name, rule.span) {
                     None => continue,
@@ -473,23 +472,26 @@ impl<'a> Checker<'a> {
                 },
                 None => None,
             };
-            if uses_duplicate(&rule.bila) && rule.waktu != Waktu::Server {
+            if uses_duplicate(&rule.condition) && rule.when != RuleTiming::Server {
                 self.error(
-                    rule.bila.span,
-                    "ganda(...) membandingkan antardokumen, jadi rule ini harus \"di server\".",
+                    rule.condition.span,
+                    "ganda(...) compares across documents, so this rule must be \"di server\".",
                 );
             }
-            let cond = self.condition(&rule.bila, roster);
-            let message = self.template(&rule.pesan, roster, rule.span);
-            let at = self.vars.get(rule.pada.as_str()).copied();
+            let cond = self.condition(&rule.condition, roster);
+            let message = self.template(&rule.message, roster, rule.span);
+            let at = self.vars.get(rule.anchor.as_str()).copied();
             if at.is_none() {
-                self.error(rule.span, format!("Variabel \"{}\" belum ada.", rule.pada));
+                self.error(
+                    rule.span,
+                    format!("Variable \"{}\" does not exist.", rule.anchor),
+                );
             }
             if let (Some(cond), Some(at)) = (cond, at) {
                 if roster.is_some() && self.var_rosters[at].is_some_and(|r| Some(r) != roster) {
                     self.error(
                         rule.span,
-                        "Letak pesan harus di roster yang sama atau di luar roster.",
+                        "The message must be placed in the same roster or outside any roster.",
                     );
                 }
                 rules.push(CheckedRule {
@@ -503,62 +505,66 @@ impl<'a> Checker<'a> {
         rules
     }
 
-    // ---- skenario uji
+    // ---- test scenarios
 
     fn tests(&mut self) {
-        for test in &self.model.uji {
-            for fill in &test.isi {
-                self.test_row(fill.baris.as_ref(), fill.span);
-                let roster = fill.baris.as_ref().map(|b| b.roster.as_str());
-                for (name, value) in &fill.nilai {
+        for test in &self.model.scenarios {
+            for fill in &test.fills {
+                self.test_row(fill.row.as_ref(), fill.span);
+                let roster = fill.row.as_ref().map(|b| b.roster.as_str());
+                for (name, value) in &fill.values {
                     let Some(index) = self.test_var(name, fill.span) else {
                         continue;
                     };
-                    let v = &self.model.variabel[index];
+                    let v = &self.model.variables[index];
                     if v.roster.as_deref() != roster {
                         self.error(
                             fill.span,
-                            format!("Variabel \"{name}\" bukan bagian dari baris ini."),
+                            format!("Variable \"{name}\" is not part of this row."),
                         );
                     }
-                    if v.rumus.is_some() {
-                        self.error(fill.span, format!("\"{name}\" dihitung, tidak bisa diisi."));
+                    if v.formula.is_some() {
+                        self.error(
+                            fill.span,
+                            format!("\"{name}\" is computed and cannot be filled in."),
+                        );
                     }
                     self.test_value(index, value, fill.span);
                 }
             }
-            for expected in &test.harap {
-                self.test_row(expected.baris.as_ref(), expected.span);
-                let row = expected.baris.as_ref().map(|b| b.roster.as_str());
-                match &expected.hal {
-                    HalHarap::Rule { kode, .. } => {
-                        match self.model.rule.iter().find(|r| r.kode == *kode) {
+            for expected in &test.expect {
+                self.test_row(expected.row.as_ref(), expected.span);
+                let row = expected.row.as_ref().map(|b| b.roster.as_str());
+                match &expected.expected {
+                    Expected::Rule { code, .. } => {
+                        match self.model.rules.iter().find(|r| r.code == *code) {
                             None => {
-                                self.error(expected.span, format!("Rule \"{kode}\" belum ada."));
+                                self.error(expected.span, format!("Rule \"{code}\" does not exist."));
                             }
-                            Some(rule) if uses_duplicate(&rule.bila) => self.error(
+                            Some(rule) if uses_duplicate(&rule.condition) => self.error(
                                 expected.span,
-                                "Rule antardokumen hanya berjalan di server, jadi belum bisa diuji di sini.",
+                                "Cross-document rules only run on the server, so they cannot be tested here.",
                             ),
                             Some(rule) if row.is_some() && rule.roster.as_deref() != row => {
-                                self.error(expected.span, format!("Rule {kode} tidak berlaku per baris ini."));
+                                self.error(expected.span, format!("Rule {code} does not apply per row like this."));
                             }
                             Some(_) => {}
                         }
                     }
-                    HalHarap::Pertanyaan { variabel, .. } | HalHarap::Nilai { variabel, .. } => {
-                        let Some(index) = self.test_var(variabel, expected.span) else {
+                    Expected::Question { variable, .. } | Expected::Value { variable, .. } => {
+                        let Some(index) = self.test_var(variable, expected.span) else {
                             continue;
                         };
-                        if self.model.variabel[index].roster.as_deref() != row {
+                        if self.model.variables[index].roster.as_deref() != row {
                             self.error(
                                 expected.span,
-                                format!("Tulis baris roster yang tepat untuk \"{variabel}\", misalnya: pada art[0]."),
+                                format!("Name the exact roster row for \"{variable}\", for example: pada art[0]."),
                             );
                         }
-                        if let HalHarap::Nilai {
-                            sama: Some(value), ..
-                        } = &expected.hal
+                        if let Expected::Value {
+                            equals: Some(value),
+                            ..
+                        } = &expected.expected
                         {
                             self.test_value(index, value, expected.span);
                         }
@@ -568,7 +574,7 @@ impl<'a> Checker<'a> {
         }
     }
 
-    fn test_row(&mut self, row: Option<&Baris>, span: Span) {
+    fn test_row(&mut self, row: Option<&Row>, span: Span) {
         if let Some(row) = row {
             self.roster(&row.roster, span);
         }
@@ -577,41 +583,47 @@ impl<'a> Checker<'a> {
     fn test_var(&mut self, name: &str, span: Span) -> Option<usize> {
         let found = self.vars.get(name).copied();
         if found.is_none() {
-            self.error(span, format!("Variabel \"{name}\" belum ada."));
+            self.error(span, format!("Variable \"{name}\" does not exist."));
         }
         found
     }
 
-    fn test_value(&mut self, index: usize, value: &NilaiUji, span: Span) {
-        let v = &self.model.variabel[index];
-        let list = |i: usize| self.model.daftar_kode.get(i);
+    fn test_value(&mut self, index: usize, value: &ScenarioValue, span: Span) {
+        let v = &self.model.variables[index];
+        let list = |i: usize| self.model.code_lists.get(i);
         let known = |i: usize, code: f64| {
-            list(i).is_none_or(|l| l.pilihan.iter().any(|p| p.kode as f64 == code))
+            list(i).is_none_or(|l| l.options.iter().any(|p| p.code as f64 == code))
         };
         let valid = match (self.types[index], value) {
-            (_, NilaiUji::Status(status)) => v.status_khusus.contains(status),
-            (Ty::Num, NilaiUji::Angka(n)) => v.tipe != Tipe::Bulat || n.fract() == 0.0,
-            (Ty::Choice(i), NilaiUji::Angka(n)) => known(i, *n),
-            (Ty::Multi(i), NilaiUji::Ganda(codes)) => codes.iter().all(|c| known(i, *c as f64)),
-            (Ty::Text | Ty::Opaque, NilaiUji::Teks(_)) => true,
-            (Ty::Date, NilaiUji::Teks(text)) => date::parse(text).is_some(),
-            (Ty::Ref(r), NilaiUji::Baris(row)) => self.rosters.get(row.roster.as_str()) == Some(&r),
+            (_, ScenarioValue::Status(status)) => v.special_statuses.contains(status),
+            (Ty::Num, ScenarioValue::Number(n)) => {
+                v.data_type != DataType::Integer || n.fract() == 0.0
+            }
+            (Ty::Choice(i), ScenarioValue::Number(n)) => known(i, *n),
+            (Ty::Multi(i), ScenarioValue::Multi(codes)) => {
+                codes.iter().all(|c| known(i, *c as f64))
+            }
+            (Ty::Text | Ty::Opaque, ScenarioValue::Text(_)) => true,
+            (Ty::Date, ScenarioValue::Text(text)) => date::parse(text).is_some(),
+            (Ty::Ref(r), ScenarioValue::Row(row)) => {
+                self.rosters.get(row.roster.as_str()) == Some(&r)
+            }
             _ => false,
         };
         if !valid {
             self.error(
                 span,
                 format!(
-                    "Nilai {} tidak cocok untuk \"{}\" yang bertipe {}.",
+                    "The value {} does not fit \"{}\", which has type {}.",
                     crate::printer::value_text(value),
-                    v.kode,
-                    v.tipe.nama()
+                    v.code,
+                    v.data_type.name()
                 ),
             );
         }
     }
 
-    // ---- rumus
+    // ---- formulas
 
     fn condition(&mut self, e: &Expr, scope: Option<usize>) -> Option<CExpr> {
         let (cond, ty) = self.expr(e, scope)?;
@@ -619,7 +631,7 @@ impl<'a> Checker<'a> {
             self.error(
                 e.span,
                 format!(
-                    "Di sini perlu kondisi ya atau tidak, misalnya umur >= 15, bukan {}.",
+                    "A yes/no condition is needed here, for example umur >= 15, not {}.",
                     ty_name(ty)
                 ),
             );
@@ -631,17 +643,17 @@ impl<'a> Checker<'a> {
     fn lookup(&mut self, name: &str, scope: Option<usize>, span: Span) -> Option<usize> {
         let Some(&index) = self.vars.get(name) else {
             let hint = closest(name, self.vars.keys().copied())
-                .map_or(String::new(), |near| format!(" Maksudnya \"{near}\"?"));
-            self.error(span, format!("Variabel \"{name}\" belum ada.{hint}"));
+                .map_or(String::new(), |near| format!(" Did you mean \"{near}\"?"));
+            self.error(span, format!("Variable \"{name}\" does not exist.{hint}"));
             return None;
         };
         if let Some(roster) = self.var_rosters[index].filter(|r| Some(*r) != scope) {
-            let roster = &self.model.roster[roster].kode;
+            let roster = &self.model.roster[roster].code;
             self.error(
                 span,
                 format!(
-                    "\"{name}\" berbeda di setiap baris {roster}. Di sini pakai \
-                     jumlah({roster} di mana ...)."
+                    "\"{name}\" differs in every {roster} row. Use \
+                 jumlah({roster} di mana ...) here."
                 ),
             );
             return None;
@@ -660,7 +672,9 @@ impl<'a> Checker<'a> {
         let Ty::Ref(target) = self.types[from] else {
             self.error(
                 span,
-                format!("Tanda titik hanya untuk variabel rujukan; \"{reference}\" bukan rujukan."),
+                format!(
+                    "A dot is only for reference variables; \"{reference}\" is not a reference."
+                ),
             );
             return None;
         };
@@ -670,7 +684,9 @@ impl<'a> Checker<'a> {
             _ => {
                 self.error(
                     span,
-                    format!("\"{name}\" bukan variabel di roster yang dirujuk \"{reference}\"."),
+                    format!(
+                        "\"{name}\" is not a variable of the roster referenced by \"{reference}\"."
+                    ),
                 );
                 None
             }
@@ -686,7 +702,7 @@ impl<'a> Checker<'a> {
                 None => {
                     self.error(
                         e.span,
-                        format!("\"{text}\" bukan tanggal. Tulis seperti \"2026-12-31\"."),
+                        format!("\"{text}\" is not a date. Write it like \"2026-12-31\"."),
                     );
                     return None;
                 }
@@ -727,7 +743,7 @@ impl<'a> Checker<'a> {
                     Func::Duplicate | Func::Filled if !matches!(value, CExpr::Var(_)) => {
                         self.error(
                             arg.span,
-                            format!("{}(...) perlu satu variabel.", func.text()),
+                            format!("{}(...) needs one variable.", func.text()),
                         );
                         return None;
                     }
@@ -748,7 +764,7 @@ impl<'a> Checker<'a> {
         self.error(
             span,
             format!(
-                "Di sini perlu {}, bukan {}.",
+                "{} is needed here, not {}.",
                 ty_name(wanted),
                 ty_name(found)
             ),
@@ -765,7 +781,7 @@ impl<'a> Checker<'a> {
         scope: Option<usize>,
     ) -> Option<(CExpr, Ty)> {
         if matches!(op, Op::And | Op::Or) {
-            // Keduanya diperiksa supaya semua masalah terlihat sekaligus.
+            // Both sides are checked so that every problem shows at once.
             let (l, r) = (self.condition(left, scope), self.condition(right, scope));
             return Some((CExpr::Bin(op, Box::new(l?), Box::new(r?)), Ty::Bool));
         }
@@ -773,7 +789,7 @@ impl<'a> Checker<'a> {
         let ((l, lt), (r, rt)) = (l?, r?);
         let ty = match (op, lt, rt) {
             (Op::Add | Op::Sub | Op::Mul | Op::Div, Ty::Num, Ty::Num) => Ty::Num,
-            // Selisih hari.
+            // Difference in days.
             (Op::Sub, Ty::Date, Ty::Date) => Ty::Num,
             (Op::Has, Ty::Multi(list), Ty::Num) => {
                 self.known_code(list, right)?;
@@ -803,7 +819,7 @@ impl<'a> Checker<'a> {
         self.error(
             e.span,
             format!(
-                "\"{}\" tidak bisa dipakai antara {} dan {}.",
+                "\"{}\" cannot be used between {} and {}.",
                 op.text(),
                 ty_name(left),
                 ty_name(right)
@@ -812,9 +828,9 @@ impl<'a> Checker<'a> {
         None
     }
 
-    /// Pilihan hanya boleh dibandingkan dengan kode yang ada di daftarnya.
+    /// A choice may only be compared with codes that exist in its list.
     fn known_code(&mut self, list: usize, e: &Expr) -> Option<()> {
-        let list = self.model.daftar_kode.get(list)?;
+        let list = self.model.code_lists.get(list)?;
         let code = match &e.kind {
             Kind::Num(n) => *n,
             Kind::Neg(inner) => match inner.kind {
@@ -823,20 +839,20 @@ impl<'a> Checker<'a> {
             },
             _ => f64::NAN,
         };
-        if list.pilihan.iter().any(|p| p.kode as f64 == code) {
+        if list.options.iter().any(|p| p.code as f64 == code) {
             return Some(());
         }
         self.error(
             e.span,
-            format!("Bukan kode yang ada di daftar \"{}\".", list.kode),
+            format!("This code is not in the list \"{}\".", list.code),
         );
         None
     }
 
-    // ---- teks berisi {variabel}
+    // ---- text containing {variable}
 
-    fn template(&mut self, text: &Teks, scope: Option<usize>, span: Span) -> Template {
-        let text = text.get(&self.model.bahasa).map_or("", String::as_str);
+    fn template(&mut self, text: &Text, scope: Option<usize>, span: Span) -> Template {
+        let text = text.get(&self.model.language).map_or("", String::as_str);
         let mut segments = vec![];
         let mut rest = text;
         while let Some(open) = rest.find('{') {
@@ -844,14 +860,14 @@ impl<'a> Checker<'a> {
                 segments.push(Segment::Text(rest[..open].to_owned()));
             }
             let Some(length) = rest[open..].find('}') else {
-                self.error(span, "Tanda { di teks ini belum ditutup dengan }.");
+                self.error(span, "A { in this text is not closed with }.");
                 return segments;
             };
             let name = rest[open + 1..open + length].trim();
             rest = &rest[open + length + 1..];
             if name == "urutan" {
                 if scope.is_none() {
-                    self.error(span, "{urutan} hanya berlaku di dalam roster.");
+                    self.error(span, "{urutan} only works inside a roster.");
                 }
                 segments.push(Segment::Position);
             } else if let Some((reference, field)) = name.split_once('.') {
@@ -868,7 +884,7 @@ impl<'a> Checker<'a> {
         segments
     }
 
-    // ---- urutan hitung
+    // ---- evaluation order
 
     fn order(&mut self, vars: &[Var]) -> Vec<usize> {
         let deps: Vec<BTreeSet<usize>> = vars
@@ -904,7 +920,7 @@ impl<'a> Checker<'a> {
             next += 1;
         }
         if let Some(start) = (0..vars.len()).find(|i| waiting[*i] > 0) {
-            // Setiap yang tersisa punya dasar yang juga tersisa, jadi telusuran pasti berputar.
+            // Everything left depends on something that is also left, so the walk is bound to loop.
             let mut path = vec![start];
             let cycle = loop {
                 let last = path[path.len() - 1];
@@ -919,11 +935,11 @@ impl<'a> Checker<'a> {
             };
             let names: Vec<&str> = cycle
                 .iter()
-                .map(|i| self.model.variabel[*i].kode.as_str())
+                .map(|i| self.model.variables[*i].code.as_str())
                 .collect();
             self.error(
-                self.model.variabel[cycle[0]].span,
-                format!("Rujukan melingkar: {}.", names.join(" → ")),
+                self.model.variables[cycle[0]].span,
+                format!("Circular reference: {}.", names.join(" → ")),
             );
         }
         order
@@ -968,12 +984,12 @@ fn uses_duplicate(e: &Expr) -> bool {
     any(e, &mut |e| matches!(e.kind, Kind::Call(Func::Duplicate, _)))
 }
 
-/// Hanya bagian yang membentuk nilai; kondisi di dalam jumlah(...) selalu menghasilkan bulat.
+/// Only the parts that make up the value; conditions inside jumlah(...) always yield an integer.
 fn has_fraction(e: &Expr, c: &Checker) -> bool {
     let decimal = |name: &str| {
         c.vars
             .get(name)
-            .is_some_and(|v| c.model.variabel[*v].tipe == Tipe::Desimal)
+            .is_some_and(|v| c.model.variables[*v].data_type == DataType::Decimal)
     };
     match &e.kind {
         Kind::Num(n) => n.fract() != 0.0,
@@ -987,26 +1003,32 @@ fn has_fraction(e: &Expr, c: &Checker) -> bool {
 
 fn ty_name(ty: Ty) -> &'static str {
     match ty {
-        Ty::Num => "bilangan",
-        Ty::Text => "teks",
-        Ty::Date => "tanggal",
-        Ty::Bool => "kondisi ya atau tidak",
-        Ty::Choice(_) => "pilihan",
-        Ty::Multi(_) => "pilihan ganda",
-        Ty::Ref(_) => "rujukan",
-        Ty::Opaque => "berkas atau lokasi",
+        Ty::Num => "a number",
+        Ty::Text => "text",
+        Ty::Date => "a date",
+        Ty::Bool => "a yes/no condition",
+        Ty::Choice(_) => "a choice",
+        Ty::Multi(_) => "a multiple choice",
+        Ty::Ref(_) => "a reference",
+        Ty::Opaque => "a file or location",
     }
 }
 
-pub(crate) fn status_label(model: &Kuesioner, status: &str) -> Option<String> {
-    let builtin = STATUS_BAWAAN.iter().find(|(name, _)| *name == status);
+pub(crate) fn status_label(model: &Questionnaire, status: &str) -> Option<String> {
+    let builtin = BUILTIN_STATUSES.iter().find(|(name, _)| *name == status);
     builtin.map(|(_, label)| (*label).to_owned()).or_else(|| {
-        let custom = model.status.iter().find(|s| s.kode == status)?;
-        Some(custom.label.get(&model.bahasa).cloned().unwrap_or_default())
+        let custom = model.status.iter().find(|s| s.code == status)?;
+        Some(
+            custom
+                .label
+                .get(&model.language)
+                .cloned()
+                .unwrap_or_default(),
+        )
     })
 }
 
-/// Nama yang paling mirip, untuk saran salah ketik.
+/// The closest name, for typo suggestions.
 fn closest<'n>(name: &str, names: impl Iterator<Item = &'n str>) -> Option<&'n str> {
     names
         .map(|n| (distance(name, n), n))

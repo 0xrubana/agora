@@ -1,4 +1,4 @@
-/** Ringkasan per peran. Bagian yang gagal dimuat dilewati, supaya beranda tetap terbuka. */
+/** Summary per role. Parts that fail to load are skipped, so the home page still opens. */
 export const load = async ({ locals }) => {
 	const roles = locals.user?.roles ?? [];
 	const has = (...any: string[]) => roles.some((r) => any.includes(r));

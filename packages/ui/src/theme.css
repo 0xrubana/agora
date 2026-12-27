@@ -1,4 +1,4 @@
-/* Sistem desain AGORA. Tiap aplikasi mengimpor berkas ini dari app.css. */
+/* AGORA design system. Every app imports this file from app.css. */
 @import 'tailwindcss';
 @import '@fontsource-variable/plus-jakarta-sans';
 @source '../../form-ui/src';
@@ -6,7 +6,7 @@
 @theme {
 	--font-sans: 'Plus Jakarta Sans Variable', system-ui, sans-serif;
 
-	/* Empat warna dasar dan turunannya. */
+	/* The four base colours and their derivatives. */
 	--color-navy: #032539;
 	--color-navy-light: #0d3a54;
 	--color-teal: #1c768f;
@@ -26,7 +26,7 @@
 	--color-ok: #18703f;
 	--color-ok-soft: #e4f4ea;
 
-	/* Grafik; lolos uji buta warna bersama label angkanya. */
+	/* Charts; passes the colour-blindness check together with their number labels. */
 	--color-chart-done: #12789a;
 	--color-chart-wait: #e88608;
 	--color-chart-back: #a3425f;
@@ -80,7 +80,7 @@
 	.btn {
 		@apply inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border border-control/60 bg-white px-4 text-sm font-semibold text-ink transition-colors hover:border-teal hover:bg-teal-soft disabled:opacity-50;
 	}
-	/* Satu per layar. */
+	/* One per screen. */
 	.btn-primary {
 		@apply border-amber bg-amber text-navy hover:border-amber-dark hover:bg-amber-dark;
 	}

@@ -1,4 +1,4 @@
-//! Parquet: bilangan sebagai DOUBLE, teks sebagai UTF-8.
+//! Parquet: numbers as DOUBLE, text as UTF-8.
 
 use std::sync::Arc;
 
@@ -37,7 +37,7 @@ pub fn write(table: &Table) -> Result<Vec<u8>> {
         let mut target = group
             .next_column()
             .map_err(internal)?
-            .ok_or_else(|| internal("kolom parquet kurang"))?;
+            .ok_or_else(|| internal("a parquet column is missing"))?;
         let cells = || table.rows.iter().map(move |row| &row[index]);
         if column.numeric {
             let value = |c: &Cell| {

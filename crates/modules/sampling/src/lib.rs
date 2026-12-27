@@ -1,7 +1,7 @@
-//! M07 Sampling: penyimpanan desain, penarikan, cadangan, dan penimbang. Algoritmanya di
+//! M07 Sampling: design storage, draws, reserves, and weights. The algorithms are in
 //! `agora-sampling`.
 //!
-//! Modul lain hanya boleh memanggil antarmuka publik crate ini, bukan tabelnya.
+//! Other modules may only call this crate's public interface, never its tables.
 
 use std::collections::{BTreeMap, HashMap};
 
@@ -15,21 +15,21 @@ use time::OffsetDateTime;
 use utoipa::ToSchema;
 use uuid::Uuid;
 
-text_enum!(SampleTarget { Blok = "blok", Unit = "unit" });
+text_enum!(SampleTarget { Block = "blok", Unit = "unit" });
 text_enum!(Method {
-    Acak = "acak",
-    Sistematik = "sistematik",
-    /// Acak sederhana di setiap strata.
-    Berstrata = "berstrata",
-    /// Peluang sebanding ukuran, di setiap strata.
-    PpsSistematik = "pps_sistematik",
-    /// Unit di dalam blok hasil penarikan sebelumnya.
-    DuaTahap = "dua_tahap",
+    Random = "acak",
+    Systematic = "sistematik",
+    /// Simple random within each stratum.
+    Stratified = "berstrata",
+    /// Probability proportional to size, within each stratum.
+    PpsSystematic = "pps_sistematik",
+    /// Units inside the blocks of an earlier draw.
+    TwoStage = "dua_tahap",
 });
 text_enum!(PickStatus {
-    Terpilih = "terpilih",
-    Cadangan = "cadangan",
-    Diganti = "diganti",
+    Selected = "terpilih",
+    Reserve = "cadangan",
+    Replaced = "diganti",
 });
 
 #[derive(Clone, Debug, Serialize, Deserialize, ToSchema)]
@@ -37,18 +37,18 @@ pub struct DrawRequest {
     pub name: String,
     pub target: SampleTarget,
     pub method: Method,
-    /// Kerangka beku, wajib untuk penarikan unit.
+    /// Frozen frame, required for drawing units.
     pub frame_id: Option<Uuid>,
-    /// Penarikan blok, khusus dua tahap.
+    /// The block draw, for two-stage only.
     pub parent_id: Option<Uuid>,
-    /// Jumlah sampel: keseluruhan, per strata, atau per blok, tergantung metode.
+    /// Sample size: overall, per stratum, or per block, depending on the method.
     pub n: u32,
     #[serde(default)]
     pub reserve: u32,
-    /// Jumlah khusus per strata; strata lain memakai `n`.
+    /// Specific sizes per stratum; other strata use `n`.
     #[serde(default)]
     pub per_stratum: BTreeMap<String, u32>,
-    /// Untuk mengulang penarikan; kosong berarti dibuatkan.
+    /// For repeating a draw; empty means one is generated.
     #[serde(default)]
     pub seed: Option<String>,
 }
@@ -79,7 +79,7 @@ pub struct SampleUnit {
     pub stratum: String,
     pub status: PickStatus,
     pub probability: f64,
-    /// Penimbang dasar: satu dibagi peluang terpilih.
+    /// Base weight: one divided by the selection probability.
     pub weight: f64,
 }
 
@@ -95,14 +95,14 @@ pub struct Replacement {
     pub requested_at: OffsetDateTime,
 }
 
-/// Calon terpilih sebelum ditarik.
+/// A candidate before the draw.
 struct Item {
     unit_id: Option<Uuid>,
     code: String,
     region: String,
     stratum: String,
     size: f64,
-    /// Peluang tahap sebelumnya.
+    /// Probability of the previous stage.
     prior: f64,
 }
 
@@ -113,13 +113,13 @@ struct Picked {
 }
 
 fn draw_groups(items: &[Item], request: &DrawRequest, seed: u64) -> Result<Vec<Picked>> {
-    // Kelompok penarikan: satu untuk seluruh kerangka, per strata, atau per blok.
+    // Draw group: one for the whole frame, per stratum, or per block.
     let mut groups: BTreeMap<String, Vec<usize>> = BTreeMap::new();
     for (index, item) in items.iter().enumerate() {
         let key = match request.method {
-            Method::Acak | Method::Sistematik => String::new(),
-            Method::Berstrata | Method::PpsSistematik => item.stratum.clone(),
-            Method::DuaTahap => item.region.clone(),
+            Method::Random | Method::Systematic => String::new(),
+            Method::Stratified | Method::PpsSystematic => item.stratum.clone(),
+            Method::TwoStage => item.region.clone(),
         };
         groups.entry(key).or_default().push(index);
     }
@@ -128,18 +128,18 @@ fn draw_groups(items: &[Item], request: &DrawRequest, seed: u64) -> Result<Vec<P
         .keys()
         .find(|k| !groups.contains_key(*k))
     {
-        return invalid(format!("Strata {unknown} tidak ada di kerangka."));
+        return invalid(format!("Stratum {unknown} does not exist in the frame."));
     }
     let mut picked = vec![];
     for (key, members) in groups {
         let n = *request.per_stratum.get(&key).unwrap_or(&request.n) as usize;
         let reserve = request.reserve as usize;
-        // Label mencakup kelompoknya, jadi satu blok bisa ditarik ulang sendiri.
+        // The label includes the group, so one block can be redrawn on its own.
         let rng = &mut Rng::new(seed, &key);
         let selection: Selection = match request.method {
-            Method::Acak | Method::Berstrata => simple(rng, members.len(), n, reserve),
-            Method::Sistematik | Method::DuaTahap => systematic(rng, members.len(), n, reserve),
-            Method::PpsSistematik => {
+            Method::Random | Method::Stratified => simple(rng, members.len(), n, reserve),
+            Method::Systematic | Method::TwoStage => systematic(rng, members.len(), n, reserve),
+            Method::PpsSystematic => {
                 let sizes: Vec<f64> = members.iter().map(|i| items[*i].size).collect();
                 pps_systematic(rng, &sizes, n, reserve)
             }
@@ -147,12 +147,12 @@ fn draw_groups(items: &[Item], request: &DrawRequest, seed: u64) -> Result<Vec<P
         let typical = selection.main.first().map_or(1.0, |p| p.probability);
         picked.extend(selection.main.iter().map(|p| Picked {
             item: members[p.index],
-            status: PickStatus::Terpilih,
+            status: PickStatus::Selected,
             probability: p.probability * items[members[p.index]].prior,
         }));
         picked.extend(selection.reserve.iter().map(|i| Picked {
             item: members[*i],
-            status: PickStatus::Cadangan,
+            status: PickStatus::Reserve,
             probability: typical * items[members[*i]].prior,
         }));
     }
@@ -161,22 +161,22 @@ fn draw_groups(items: &[Item], request: &DrawRequest, seed: u64) -> Result<Vec<P
 
 pub async fn draw(cx: &Cx, actor: Actor, campaign: Uuid, mut request: DrawRequest) -> Result<Draw> {
     let info = agora_campaign::get(cx, actor.org_id, campaign).await?;
-    request.name = line(&request.name, "Nama penarikan", 120)?;
+    request.name = line(&request.name, "Draw name", 120)?;
     if request.n == 0 || request.n > 1_000_000 {
-        return invalid("Jumlah sampel harus lebih dari nol.");
+        return invalid("The sample size must be greater than zero.");
     }
     let items: Vec<Item> = match request.target {
-        SampleTarget::Blok => {
-            if request.method == Method::DuaTahap {
-                return invalid("Metode dua tahap menarik unit, bukan blok.");
+        SampleTarget::Block => {
+            if request.method == Method::TwoStage {
+                return invalid("The two-stage method draws units, not blocks.");
             }
             request.frame_id = None;
             request.parent_id = None;
             let blocks = agora_region::blocks(cx, actor.org_id, &info.regions).await?;
             let missing = blocks.iter().filter(|b| b.size.is_none()).count();
-            if request.method == Method::PpsSistematik && missing > 0 {
+            if request.method == Method::PpsSystematic && missing > 0 {
                 return conflict(format!(
-                    "{missing} blok sensus belum punya ukuran. Unggah ulang wilayah dengan kolom ukuran."
+                    "{missing} census blocks have no size yet. Upload the regions again with the ukuran column."
                 ));
             }
             let item = |b: agora_region::Block| Item {
@@ -191,23 +191,23 @@ pub async fn draw(cx: &Cx, actor: Actor, campaign: Uuid, mut request: DrawReques
         }
         SampleTarget::Unit => {
             let Some(frame) = request.frame_id else {
-                return invalid("Pilih kerangka yang sudah dibekukan.");
+                return invalid("Choose a frozen frame.");
             };
             let units = agora_listing::frame_units(cx, campaign, frame).await?;
             let blocks: Option<HashMap<String, f64>> = match (request.method, request.parent_id) {
-                (Method::DuaTahap, Some(parent)) => {
+                (Method::TwoStage, Some(parent)) => {
                     let parent = get(cx, campaign, parent).await?;
-                    if parent.target != SampleTarget::Blok {
-                        return invalid("Tahap pertama harus berupa penarikan blok.");
+                    if parent.target != SampleTarget::Block {
+                        return invalid("The first stage must be a block draw.");
                     }
                     let picks = units_of(cx, campaign, parent.id).await?;
                     let selected = picks
                         .into_iter()
-                        .filter(|u| u.status == PickStatus::Terpilih);
+                        .filter(|u| u.status == PickStatus::Selected);
                     Some(selected.map(|u| (u.code, u.probability)).collect())
                 }
-                (Method::DuaTahap, None) => {
-                    return invalid("Pilih penarikan blok sebagai tahap pertama.");
+                (Method::TwoStage, None) => {
+                    return invalid("Choose a block draw as the first stage.");
                 }
                 _ => {
                     request.parent_id = None;
@@ -232,7 +232,7 @@ pub async fn draw(cx: &Cx, actor: Actor, campaign: Uuid, mut request: DrawReques
         }
     };
     if items.is_empty() {
-        return conflict("Tidak ada yang bisa ditarik: kerangkanya kosong untuk pilihan ini.");
+        return conflict("Nothing can be drawn: the frame is empty for this selection.");
     }
     let seed: u64 = match request
         .seed
@@ -242,7 +242,7 @@ pub async fn draw(cx: &Cx, actor: Actor, campaign: Uuid, mut request: DrawReques
     {
         Some(text) => text
             .parse()
-            .map_err(|_| Error::Invalid("Benih harus bilangan bulat positif.".into()))?,
+            .map_err(|_| Error::Invalid("The seed must be a positive whole number.".into()))?,
         None => {
             let mut bytes = [0u8; 8];
             getrandom::fill(&mut bytes).map_err(internal)?;
@@ -252,7 +252,7 @@ pub async fn draw(cx: &Cx, actor: Actor, campaign: Uuid, mut request: DrawReques
     request.seed = Some(seed.to_string());
     let picked = draw_groups(&items, &request, seed)?;
     if picked.is_empty() {
-        return conflict("Tidak ada yang terpilih. Periksa ukuran unit di kerangka.");
+        return conflict("Nothing was selected. Check the unit sizes in the frame.");
     }
 
     let id = Uuid::now_v7();
@@ -321,7 +321,7 @@ pub async fn list(cx: &Cx, campaign: Uuid) -> Result<Vec<Draw>> {
 pub async fn get(cx: &Cx, campaign: Uuid, id: Uuid) -> Result<Draw> {
     let mut found = list(cx, campaign).await?;
     found.retain(|d| d.id == id);
-    found.pop().ok_or(Error::NotFound("Penarikan sampel"))
+    found.pop().ok_or(Error::NotFound("The sample draw"))
 }
 
 pub async fn units_of(cx: &Cx, campaign: Uuid, draw: Uuid) -> Result<Vec<SampleUnit>> {
@@ -338,13 +338,13 @@ pub async fn units_of(cx: &Cx, campaign: Uuid, draw: Uuid) -> Result<Vec<SampleU
     .await?)
 }
 
-/// Memakai hasil penarikan unit untuk satu tahap pendataan.
+/// Uses the result of a unit draw for one enumeration stage.
 pub async fn use_for_stage(cx: &Cx, stage: &StageInfo, draw: Uuid) -> Result<()> {
-    if stage.kind != StageKind::Pendataan {
-        return invalid("Sampel hanya dipakai di tahap pendataan.");
+    if stage.kind != StageKind::Enumeration {
+        return invalid("Samples are only used in enumeration stages.");
     }
     if get(cx, stage.campaign_id, draw).await?.target != SampleTarget::Unit {
-        return invalid("Pilih penarikan unit, bukan blok.");
+        return invalid("Choose a unit draw, not a block draw.");
     }
     sqlx::query!(
         "INSERT INTO sample.stage_draw (stage_id, draw_id) VALUES ($1, $2)
@@ -366,7 +366,7 @@ pub async fn stage_draw(cx: &Cx, stage: Uuid) -> Result<Option<Uuid>> {
     .await?)
 }
 
-/// Unit sasaran tahap: sampel terpilih, atau semua unit bila tahap tidak memakai sampel.
+/// Target units of the stage: the selected sample, or every unit when the stage uses no sample.
 pub async fn stage_units(cx: &Cx, stage: &StageInfo, reach: &[String]) -> Result<Vec<UnitRef>> {
     if stage_draw(cx, stage.id).await?.is_none() {
         return agora_listing::stage_units(cx, stage, reach).await;
@@ -390,21 +390,21 @@ pub async fn stage_units(cx: &Cx, stage: &StageInfo, reach: &[String]) -> Result
     Ok(units.collect())
 }
 
-/// Blok terpilih di kegiatan ini, untuk dibagi ke petugas listing. `None` bila belum ada
-/// penarikan blok, artinya semua blok dilisting.
+/// Selected blocks in this campaign, to distribute to listing workers. `None` when no blocks were
+/// drawn, meaning every block is listed.
 pub async fn selected_blocks(cx: &Cx, campaign: Uuid) -> Result<Option<Vec<String>>> {
     let draws = list(cx, campaign).await?;
-    let Some(draw) = draws.iter().find(|d| d.target == SampleTarget::Blok) else {
+    let Some(draw) = draws.iter().find(|d| d.target == SampleTarget::Block) else {
         return Ok(None);
     };
     let units = units_of(cx, campaign, draw.id).await?;
     let chosen = units
         .into_iter()
-        .filter(|u| u.status == PickStatus::Terpilih);
+        .filter(|u| u.status == PickStatus::Selected);
     Ok(Some(chosen.map(|u| u.code).collect()))
 }
 
-/// Penimbang dasar per unit untuk satu tahap; kosong bila tanpa sampel.
+/// Base weight per unit for one stage; empty without a sample.
 pub async fn weights(cx: &Cx, stage: Uuid) -> Result<HashMap<Uuid, f64>> {
     let rows = sqlx::query!(
         r#"SELECT u.unit_id AS "unit_id!", u.probability
@@ -427,7 +427,7 @@ pub async fn request_replacement(
     unit: Uuid,
     reason: &str,
 ) -> Result<()> {
-    let reason = line(reason, "Alasan", 500)?;
+    let reason = line(reason, "Reason", 500)?;
     let position = sqlx::query_scalar!(
         "SELECT position FROM sample.sample_unit WHERE draw_id = $1 AND unit_id = $2 AND status = 'terpilih'",
         draw,
@@ -435,7 +435,7 @@ pub async fn request_replacement(
     )
     .fetch_optional(&cx.db)
     .await?
-    .ok_or(Error::NotFound("Unit sampel"))?;
+    .ok_or(Error::NotFound("The sample unit"))?;
     sqlx::query!(
         "INSERT INTO sample.replacement (id, draw_id, position, reason, requested_by)
          VALUES ($1, $2, $3, $4, $5)",
@@ -448,7 +448,7 @@ pub async fn request_replacement(
     .execute(&cx.db)
     .await
     .map_err(agora_iam::common::unique(
-        "Penggantian unit ini sudah diajukan.",
+        "A replacement for this unit has already been requested.",
     ))?;
     Ok(())
 }
@@ -470,8 +470,8 @@ pub async fn replacements(cx: &Cx, campaign: Uuid, reach: &[String]) -> Result<V
     .await?)
 }
 
-/// Menyetujui berarti mengambil cadangan berikutnya di blok yang sama, atau di strata yang
-/// sama bila bloknya kehabisan cadangan. Penggantinya mewarisi peluang unit yang diganti.
+/// Approving takes the next reserve in the same block, or in the same stratum when the block has
+/// run out of reserves. The replacement inherits the probability of the unit it replaces.
 pub async fn decide_replacement(cx: &Cx, actor: Actor, id: Uuid, approve: bool) -> Result<()> {
     let mut tx = cx.db.begin().await?;
     let row = sqlx::query!(
@@ -484,9 +484,9 @@ pub async fn decide_replacement(cx: &Cx, actor: Actor, id: Uuid, approve: bool) 
     )
     .fetch_optional(&mut *tx)
     .await?
-    .ok_or(Error::NotFound("Permintaan penggantian"))?;
+    .ok_or(Error::NotFound("The replacement request"))?;
     if row.requested_by == actor.user_id {
-        return conflict("Penggantian harus disetujui orang lain, bukan pengajunya.");
+        return conflict("A replacement must be approved by someone other than the requester.");
     }
     let mut new_position = None;
     if approve {
@@ -503,7 +503,7 @@ pub async fn decide_replacement(cx: &Cx, actor: Actor, id: Uuid, approve: bool) 
         .fetch_optional(&mut *tx)
         .await?;
         let Some(reserve) = found else {
-            return conflict("Cadangan untuk unit ini sudah habis.");
+            return conflict("There are no reserves left for this unit.");
         };
         sqlx::query!(
             "UPDATE sample.sample_unit SET status = 'diganti' WHERE draw_id = $1 AND position = $2",

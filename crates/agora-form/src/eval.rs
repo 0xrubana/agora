@@ -1,4 +1,4 @@
-//! Menghitung nilai, pertanyaan yang tampil, dan rule yang berbunyi untuk satu isian.
+//! Computes values, visible questions, and triggered rules for one response.
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::Arc;
@@ -11,42 +11,42 @@ use crate::date;
 use crate::expr::Op;
 use crate::model::*;
 
-/// Jawaban satu dokumen. Kuncinya ID tetap, sehingga kode boleh berganti nama antarversi.
+/// Answers of one document. Keys are stable IDs, so codes may be renamed between versions.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
-pub struct Isian {
-    pub nilai: BTreeMap<String, Jawaban>,
-    /// Baris per ID roster.
-    pub baris: BTreeMap<String, Vec<BarisIsian>>,
-    /// Alasan per kunci pesan.
-    pub alasan: BTreeMap<String, String>,
+pub struct Answers {
+    pub values: BTreeMap<String, Answer>,
+    /// Rows per roster ID.
+    pub rows: BTreeMap<String, Vec<AnswerRow>>,
+    /// Reasons per message key.
+    pub reasons: BTreeMap<String, String>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
-pub struct BarisIsian {
-    /// Tetap selama baris ada; tidak berubah saat baris lain dihapus.
-    pub kunci: String,
+pub struct AnswerRow {
+    /// Stable while the row exists; unchanged when other rows are removed.
+    pub key: String,
     #[serde(default)]
-    pub nilai: BTreeMap<String, Jawaban>,
+    pub values: BTreeMap<String, Answer>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
-pub enum Jawaban {
-    /// Bilangan, teks, daftar kode, atau kunci baris yang dirujuk, sesuai tipe variabel.
-    Isi(Value),
-    /// Status khusus, misalnya `tidak_tahu`.
+pub enum Answer {
+    /// A number, text, list of codes, or key of the referenced row, depending on the variable type.
+    Value(Value),
+    /// Special status, for example `tidak_tahu`.
     Status(String),
 }
 
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) enum Val {
     Known(V),
-    /// Belum dijawab.
+    /// Not answered yet.
     Unanswered,
-    /// Dijawab dengan status khusus, atau tidak bisa dihitung.
+    /// Answered with a special status, or impossible to compute.
     Unknown,
-    /// Pertanyaannya tidak berlaku; tidak ikut dihitung.
+    /// The question does not apply; excluded from computations.
     NotApplicable,
 }
 
@@ -75,33 +75,32 @@ pub(crate) struct Fired {
 
 pub(crate) struct Eval<'a> {
     pub form: &'a Form,
-    pub answers: &'a Isian,
-    /// Nilai per variabel, lalu per baris.
+    pub answers: &'a Answers,
+    /// Values per variable, then per row.
     pub vals: Vec<Vec<Val>>,
     pub shown: Vec<Vec<Show>>,
-    /// (variabel, baris, pesan) untuk jawaban yang tidak bisa dibaca.
+    /// (variable, row, message) for answers that cannot be read.
     pub problems: Vec<(usize, usize, String)>,
     pub fired: Vec<Fired>,
     rows: Vec<HashMap<&'a str, usize>>,
-    /// Jawaban yang juga ada di dokumen lain; `None` di luar server.
+    /// Answers that also exist in other documents; `None` outside the server.
     duplicates: Option<&'a HashSet<(String, Option<String>)>>,
 }
 
 impl<'a> Eval<'a> {
-    pub fn new(form: &'a Form, answers: &'a Isian) -> Self {
+    pub fn new(form: &'a Form, answers: &'a Answers) -> Self {
         Self::with_duplicates(form, answers, None)
     }
 
     pub fn with_duplicates(
         form: &'a Form,
-        answers: &'a Isian,
+        answers: &'a Answers,
         duplicates: Option<&'a HashSet<(String, Option<String>)>>,
     ) -> Self {
         let rows = form.model.roster.iter().map(|roster| {
-            let rows = answers.baris.get(&roster.id).map_or(&[][..], Vec::as_slice);
+            let rows = answers.rows.get(&roster.id).map_or(&[][..], Vec::as_slice);
             let keys = rows.iter().enumerate();
-            keys.map(|(index, row)| (row.kunci.as_str(), index))
-                .collect()
+            keys.map(|(index, row)| (row.key.as_str(), index)).collect()
         });
         let mut eval = Eval {
             form,
@@ -126,20 +125,20 @@ impl<'a> Eval<'a> {
         eval
     }
 
-    pub fn roster_rows(&self, roster: usize) -> &'a [BarisIsian] {
+    pub fn roster_rows(&self, roster: usize) -> &'a [AnswerRow] {
         let id = &self.form.model.roster[roster].id;
-        self.answers.baris.get(id).map_or(&[], Vec::as_slice)
+        self.answers.rows.get(id).map_or(&[], Vec::as_slice)
     }
 
     pub fn row_count(&self, roster: Option<usize>) -> usize {
         roster.map_or(1, |r| self.roster_rows(r).len())
     }
 
-    pub fn answer(&self, var: usize, row: usize) -> Option<&'a Jawaban> {
-        let id = &self.form.model.variabel[var].id;
+    pub fn answer(&self, var: usize, row: usize) -> Option<&'a Answer> {
+        let id = &self.form.model.variables[var].id;
         match self.form.vars[var].roster {
-            Some(roster) => self.roster_rows(roster)[row].nilai.get(id),
-            None => self.answers.nilai.get(id),
+            Some(roster) => self.roster_rows(roster)[row].values.get(id),
+            None => self.answers.values.get(id),
         }
     }
 
@@ -157,7 +156,8 @@ impl<'a> Eval<'a> {
                     };
                     match q.cond.as_ref().map(|cond| self.expr(cond, row)) {
                         None | Some(Val::Known(V::Bool(true))) => shown,
-                        // Dasarnya dijawab "tidak tahu": tetap ditanyakan, tetapi tidak wajib.
+                        // What it depends on was answered "don't know": still asked, but not
+                        // required.
                         Some(Val::Unknown) => Show::Optional,
                         Some(Val::Unanswered) => {
                             self.push(var, Show::Hidden, Val::Unanswered);
@@ -189,53 +189,53 @@ impl<'a> Eval<'a> {
         self.vals[var].push(val);
     }
 
-    /// Jawaban dari luar tidak dipercaya: tipe dan isinya diperiksa di sini.
+    /// Answers from outside are not trusted: their type and content are checked here.
     fn read(&self, var: usize, row: usize) -> Result<Val, String> {
-        let v = &self.form.model.variabel[var];
+        let v = &self.form.model.variables[var];
         let value = match self.answer(var, row) {
-            None | Some(Jawaban::Isi(Value::Null)) => return Ok(Val::Unanswered),
-            Some(Jawaban::Status(status)) => {
-                if !v.status_khusus.contains(status) {
-                    return Err("Status ini tidak tersedia untuk pertanyaan ini.".into());
+            None | Some(Answer::Value(Value::Null)) => return Ok(Val::Unanswered),
+            Some(Answer::Status(status)) => {
+                if !v.special_statuses.contains(status) {
+                    return Err("This status is not available for this question.".into());
                 }
                 return Ok(match status.as_str() {
                     "tidak_berlaku" => Val::NotApplicable,
                     _ => Val::Unknown,
                 });
             }
-            Some(Jawaban::Isi(value)) => value,
+            Some(Answer::Value(value)) => value,
         };
         let has_code = |list: usize, code: i64| {
-            let choices = &self.form.model.daftar_kode[list].pilihan;
-            choices.iter().any(|p| p.kode == code)
+            let choices = &self.form.model.code_lists[list].options;
+            choices.iter().any(|p| p.code == code)
         };
         let known = match (self.form.vars[var].ty, value) {
             (_, Value::String(text)) if text.trim().is_empty() => return Ok(Val::Unanswered),
             (_, Value::Array(items)) if items.is_empty() => return Ok(Val::Unanswered),
             (Ty::Num, value) => {
                 let Some(n) = value.as_f64().filter(|n| n.is_finite()) else {
-                    return Err("Isi dengan bilangan.".into());
+                    return Err("Enter a number.".into());
                 };
-                if v.tipe == Tipe::Bulat && n.fract() != 0.0 {
-                    return Err("Isi dengan bilangan bulat.".into());
+                if v.data_type == DataType::Integer && n.fract() != 0.0 {
+                    return Err("Enter a whole number.".into());
                 }
                 V::Num(n)
             }
             (Ty::Text, Value::String(text)) => V::Text(text.trim().into()),
             (Ty::Date, Value::String(text)) => match date::parse(text) {
                 Some(day) => V::Date(day),
-                None => return Err("Tanggal tidak valid.".into()),
+                None => return Err("The date is not valid.".into()),
             },
             (Ty::Choice(list), value) => match value.as_i64().filter(|c| has_code(list, *c)) {
                 Some(code) => V::Num(code as f64),
-                None => return Err("Pilihan ini tidak ada di daftar.".into()),
+                None => return Err("This option is not in the list.".into()),
             },
             (Ty::Multi(list), Value::Array(items)) => {
                 let codes: Option<Vec<i64>> = items
                     .iter()
                     .map(|i| i.as_i64().filter(|c| has_code(list, *c)))
                     .collect();
-                V::Multi(codes.ok_or("Ada pilihan yang tidak ada di daftar.")?)
+                V::Multi(codes.ok_or("Some options are not in the list.")?)
             }
             (Ty::Ref(roster), Value::String(key)) => {
                 let target = self.rows[roster].get(key.as_str()).copied();
@@ -243,24 +243,24 @@ impl<'a> Eval<'a> {
                     Some(target) => V::Row(target),
                     None => {
                         return Err(
-                            "Yang dipilih sebelumnya tidak sesuai lagi. Pilih ulang.".into()
+                            "The earlier selection no longer qualifies. Choose again.".into()
                         );
                     }
                 }
             }
             (Ty::Opaque, Value::Object(_) | Value::String(_)) => V::Opaque,
-            _ => return Err("Bentuk jawaban tidak sesuai.".into()),
+            _ => return Err("The answer has the wrong form.".into()),
         };
         Ok(Val::Known(known))
     }
 
-    /// Apakah baris `target` boleh dipilih oleh variabel rujukan di `row`.
+    /// Whether row `target` may be picked by the reference variable in `row`.
     pub fn may_refer(&self, var: usize, row: usize, target: usize) -> bool {
         let checked = &self.form.vars[var];
         let not_self = matches!(
-            self.form.model.variabel[var].tipe,
-            Tipe::Rujukan {
-                kecuali_diri: true,
+            self.form.model.variables[var].data_type,
+            DataType::Reference {
+                exclude_self: true,
                 ..
             }
         );
@@ -326,8 +326,8 @@ impl<'a> Eval<'a> {
                 if right == decisive {
                     return right;
                 }
-                // Belum pasti. "Dan" dengan yang tidak berlaku tidak akan pernah terpenuhi;
-                // "atau" masih bergantung pada sisi yang belum diketahui.
+                // Not certain yet. "And" with something that does not apply can never be satisfied;
+                // "or" still depends on the unknown side.
                 let rank = |v: &Val| match (op, v) {
                     (_, Val::Known(_)) => 0,
                     (Op::And, Val::NotApplicable) => 4,
@@ -352,12 +352,12 @@ impl<'a> Eval<'a> {
 
     fn duplicate(&self, var: usize, row: usize) -> Val {
         let Some(duplicates) = self.duplicates else {
-            return Val::Unknown; // hanya server yang bisa membandingkan antardokumen
+            return Val::Unknown; // only the server can compare across documents
         };
         let key = self.form.vars[var]
             .roster
-            .map(|r| self.roster_rows(r)[row].kunci.clone());
-        let id = self.form.model.variabel[var].id.clone();
+            .map(|r| self.roster_rows(r)[row].key.clone());
+        let id = self.form.model.variables[var].id.clone();
         Val::Known(V::Bool(duplicates.contains(&(id, key))))
     }
 
@@ -384,7 +384,7 @@ impl<'a> Eval<'a> {
         }
     }
 
-    // ---- teks
+    // ---- text
 
     pub fn text(&self, segments: &[Segment], row: usize) -> String {
         segments
@@ -408,16 +408,16 @@ impl<'a> Eval<'a> {
             .collect()
     }
 
-    /// Nilai untuk dibaca orang.
+    /// Value for people to read.
     pub fn display(&self, var: usize, row: usize) -> String {
         let model = &self.form.model;
         let label = |list: usize, code: i64| {
-            let choice = model.daftar_kode[list]
-                .pilihan
+            let choice = model.code_lists[list]
+                .options
                 .iter()
-                .find(|p| p.kode == code);
+                .find(|p| p.code == code);
             choice
-                .and_then(|p| p.label.get(&model.bahasa))
+                .and_then(|p| p.label.get(&model.language))
                 .cloned()
                 .unwrap_or_default()
         };
@@ -431,16 +431,16 @@ impl<'a> Eval<'a> {
             }
             (Val::Known(V::Row(target)), Ty::Ref(roster)) => self.row_label(roster, *target),
             (Val::Known(V::Date(_)), _) => match self.answer(var, row) {
-                Some(Jawaban::Isi(Value::String(text))) => text.clone(),
+                Some(Answer::Value(Value::String(text))) => text.clone(),
                 _ => String::new(),
             },
             (Val::Unknown, _) => match self.answer(var, row) {
-                Some(Jawaban::Status(status)) => status_label(model, status).unwrap_or_default(),
+                Some(Answer::Status(status)) => status_label(model, status).unwrap_or_default(),
                 _ => "…".to_owned(),
             },
-            // Nama baris yang belum diisi tetap bisa dibedakan.
+            // Rows whose name is still empty can still be told apart.
             _ => match self.form.vars[var].roster {
-                Some(roster) if model.roster[roster].label_baris == model.variabel[var].kode => {
+                Some(roster) if model.roster[roster].row_label == model.variables[var].code => {
                     self.row_label(roster, row)
                 }
                 _ => "…".to_owned(),
@@ -452,15 +452,15 @@ impl<'a> Eval<'a> {
         let model = &self.form.model;
         let r = &model.roster[roster];
         let named = model
-            .variabel
+            .variables
             .iter()
-            .position(|v| v.kode == r.label_baris)
+            .position(|v| v.code == r.row_label)
             .filter(|var| matches!(self.vals[*var][row], Val::Known(_)));
         match named {
-            // Nama baris berupa rujukan bisa saling menunjuk, jadi tidak ditelusuri.
+            // Row names that are references may point at each other, so they are not followed.
             Some(var) if !matches!(self.form.vars[var].ty, Ty::Ref(_)) => self.display(var, row),
             _ => {
-                let label = r.label.get(&model.bahasa).map_or("", String::as_str);
+                let label = r.label.get(&model.language).map_or("", String::as_str);
                 format!("{label} ke-{}", row + 1)
             }
         }
@@ -473,7 +473,7 @@ fn apply(op: Op, left: &V, right: &V) -> Val {
         if n.is_finite() {
             Val::Known(V::Num(n))
         } else {
-            Val::Unknown // misalnya pembagian dengan nol
+            Val::Unknown // for example, division by zero
         }
     };
     match (op, left, right) {

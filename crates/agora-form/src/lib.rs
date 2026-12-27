@@ -1,8 +1,8 @@
-//! Mesin kuesioner AGORA (M04), tanpa I/O, untuk native dan WASM.
+//! The AGORA questionnaire engine (M04), free of I/O, for native and WASM.
 //!
-//! Alurnya: teks → [`Kuesioner`] (bentuk kanonik, sama dengan JSON) → [`Form`] (sudah
-//! diperiksa) → [`Tampilan`] untuk satu [`Isian`]. Mesin tidak mengakses jaringan, jam, atau
-//! berkas, sehingga hasilnya sama di server, browser, dan ponsel.
+//! The flow: text → [`Questionnaire`] (canonical form, same as the JSON) → [`Form`] (checked) →
+//! [`View`] for one [`Answers`]. The engine never touches the network, clock, or files, so the
+//! result is the same on the server, in browsers, and on phones.
 
 mod check;
 mod compare;
@@ -19,124 +19,132 @@ mod server;
 mod view;
 
 pub use check::Form;
-pub use diag::{Masalah, Tingkat};
-pub use eval::{BarisIsian, Isian, Jawaban};
+pub use diag::{Level, Problem};
+pub use eval::{Answer, AnswerRow, Answers};
 pub use model::*;
-pub use scenario::HasilUji;
-pub use server::{Letak, Sel, daftar_kode, periksa_server, sel, variabel_ganda};
-pub use view::{Mode, Pesan, Posisi, Tampilan, view as tampilkan};
+pub use scenario::ScenarioResult;
+pub use server::{AnswerPlace, CellValue, cells, code_list, duplicate_variables, server_messages};
+pub use view::{Message, Mode, Position, View, view};
 
-/// Contoh dari dokumen rancangan.
-pub const CONTOH: &str = include_str!("../contoh/pendataan_keluarga.txt");
+/// The example from the design document.
+pub const EXAMPLE: &str = include_str!("../samples/pendataan_keluarga.txt");
 
-/// Hasil pemeriksaan satu teks kuesioner.
+/// Result of checking one questionnaire text.
 #[derive(Debug)]
-pub struct Periksa {
-    pub masalah: Vec<Masalah>,
-    pub uji: Vec<HasilUji>,
-    /// Ada selama penulisannya benar, walaupun isinya masih bermasalah.
-    pub kepala: Option<Kepala>,
-    /// Hanya ada bila tidak ada galat.
+pub struct Checked {
+    pub problems: Vec<Problem>,
+    pub scenarios: Vec<ScenarioResult>,
+    /// Present as long as the syntax is valid, even if the content still has problems.
+    pub header: Option<Header>,
+    /// Only present when there are no errors.
     pub form: Option<Form>,
 }
 
 #[derive(Clone, Debug)]
-pub struct Kepala {
-    pub kode: String,
-    pub judul: String,
-    pub versi: u32,
+pub struct Header {
+    pub code: String,
+    pub title: String,
+    pub version: u32,
 }
 
-impl Periksa {
-    /// Tanpa galat dan semua skenario lulus.
-    pub fn siap_terbit(&self) -> bool {
-        self.form.is_some()
-            && self.masalah.iter().all(|m| m.tingkat != Tingkat::Galat)
-            && self.uji.iter().all(|u| u.lulus)
+impl Checked {
+    /// No errors, and every scenario passes.
+    pub fn publishable(&self) -> bool {
+        self.form
+            .as_ref()
+            .is_some_and(|f| f.model.blocks.iter().any(|b| !b.questions.is_empty()))
+            && self.problems.iter().all(|m| m.level != Level::Error)
+            && self.scenarios.iter().all(|u| u.passed)
     }
 }
 
-/// Memeriksa teks. `sebelumnya` adalah versi terbit terakhir, bila ada.
-pub fn periksa(source: &str, sebelumnya: Option<&str>) -> Periksa {
+/// Checks the text. `previous` is the last published version, if any.
+pub fn check(source: &str, previous: Option<&str>) -> Checked {
     let model = match parser::parse(source) {
         Ok(model) => model,
         Err(diag) => {
-            return Periksa {
-                masalah: diag::locate(source, vec![diag]),
-                uji: vec![],
-                kepala: None,
+            return Checked {
+                problems: diag::locate(source, vec![diag]),
+                scenarios: vec![],
+                header: None,
                 form: None,
             };
         }
     };
     let title = model
-        .judul
-        .get(&model.bahasa)
+        .title
+        .get(&model.language)
         .filter(|t| !t.trim().is_empty());
-    let kepala = Kepala {
-        kode: model.kode.clone(),
-        judul: title.unwrap_or(&model.kode).clone(),
-        versi: model.versi,
+    let header = Header {
+        code: model.code.clone(),
+        title: title.unwrap_or(&model.code).clone(),
+        version: model.version,
     };
     let mut changes = vec![];
-    if let Some(old) = sebelumnya.and_then(|s| parser::parse(s).ok()) {
+    if let Some(old) = previous.and_then(|s| parser::parse(s).ok()) {
         changes = compare::compare(&old, &model);
     }
     let (form, mut diags) = check::check(model);
     diags.extend(changes);
-    Periksa {
-        masalah: diag::locate(source, diags),
-        uji: form.as_ref().map(scenario::run).unwrap_or_default(),
-        kepala: Some(kepala),
+    Checked {
+        problems: diag::locate(source, diags),
+        scenarios: form.as_ref().map(scenario::run).unwrap_or_default(),
+        header: Some(header),
         form,
     }
 }
 
-/// Bentuk kanonik dari teks yang penulisannya benar, walaupun isinya masih bermasalah.
-pub fn urai(source: &str) -> Option<Kuesioner> {
+/// Canonical form of syntactically valid text, even if its content still has problems.
+pub fn parse(source: &str) -> Option<Questionnaire> {
     parser::parse(source).ok()
 }
 
-/// Bentuk teks dari bentuk kanonik. Komentar di teks asal tidak ikut.
-pub fn tulis(model: &Kuesioner) -> String {
+/// Text form of the canonical form. Comments in the original text are lost.
+pub fn print(model: &Questionnaire) -> String {
     printer::print(model)
 }
 
-/// Teks yang sama dengan nomor versi baru; komentar dan tata letak tetap.
-pub fn ganti_versi(source: &str, versi: u32) -> Option<String> {
-    let span = parser::parse(source).ok()?.span_versi;
+/// The same text with a new version number; comments and layout are kept.
+pub fn with_version(source: &str, version: u32) -> Option<String> {
+    let span = parser::parse(source).ok()?.version_span;
     let mut text = source.to_owned();
-    text.replace_range(span.start..span.end, &versi.to_string());
+    text.replace_range(span.start..span.end, &version.to_string());
     Some(text)
 }
 
-/// Apakah teks boleh dipakai sebagai kode kuesioner atau variabel.
-pub fn kode_sah(kode: &str) -> bool {
-    let mut chars = kode.chars();
+/// Whether the text may be used as a questionnaire or variable code.
+pub fn is_valid_code(code: &str) -> bool {
+    let mut chars = code.chars();
     chars
         .next()
         .is_some_and(|c| c.is_ascii_alphabetic() || c == '_')
         && chars.all(|c| c.is_ascii_alphanumeric() || c == '_')
-        && kode.len() <= 64
-        && !parser::RESERVED.contains(&kode)
+        && code.len() <= 64
+        && !parser::RESERVED.contains(&code)
 }
 
-/// Contoh pendataan keluarga dengan kode dan judul sendiri.
-pub fn contoh(kode: &str, judul: &str) -> String {
-    CONTOH.replacen("pendataan_keluarga", kode, 1).replacen(
+/// The family enumeration example with its own code and title.
+pub fn example(code: &str, title: &str) -> String {
+    EXAMPLE.replacen("pendataan_keluarga", code, 1).replacen(
         "\"Pendataan keluarga\"",
-        &expr::quote(judul),
+        &expr::quote(title),
         1,
     )
 }
 
-/// Kuesioner awal yang sudah bisa diperiksa dan dipratinjau.
-pub fn kerangka(kode: &str, judul: &str) -> String {
-    let judul = expr::quote(judul);
+/// A questionnaire without blocks.
+pub fn empty_form(code: &str, title: &str) -> String {
+    let title = expr::quote(title);
+    format!("kuesioner {code} versi 1 {{\n  bahasa id\n  judul {title}\n}}\n")
+}
+
+/// A starter questionnaire that can already be checked and previewed.
+pub fn starter(code: &str, title: &str) -> String {
+    let title = expr::quote(title);
     format!(
-        r#"kuesioner {kode} versi 1 {{
+        r#"kuesioner {code} versi 1 {{
   bahasa id
-  judul {judul}
+  judul {title}
 
   # Apa yang disimpan
   variabel {{

@@ -1,4 +1,4 @@
-//! `/v1/stages/{id}/blocks`: listing per blok sensus, pembagian blok, dan pengesahannya.
+//! `/v1/stages/{id}/blocks`: listing per census block, block assignment, and approval.
 
 use std::collections::HashMap;
 
@@ -19,7 +19,7 @@ use time::Date;
 
 use crate::{AppState, auth::Member, error::ApiError};
 
-const REVIEWERS: [Role; 2] = [Role::ManajerKegiatan, Role::Pengawas];
+const REVIEWERS: [Role; 2] = [Role::CampaignManager, Role::Supervisor];
 
 pub fn router() -> OpenApiRouter<AppState> {
     OpenApiRouter::new()
@@ -74,14 +74,14 @@ pub struct SetBlockStatus {
 pub struct Settle {
     unit_a: Uuid,
     unit_b: Uuid,
-    /// Unit yang ganda; kosong berarti keduanya memang berbeda.
+    /// The duplicate unit; empty means the two really are different.
     remove: Option<Uuid>,
 }
 
-/// Blok yang dilisting di tahap ini: blok terpilih, atau semua blok di wilayah kerjanya.
+/// Blocks listed in this stage: the selected blocks, or every block in its work area.
 async fn codes(state: &AppState, stage: &StageInfo) -> Result<Vec<String>, ApiError> {
     if stage.kind != StageKind::Listing {
-        return Err(Error::Conflict("Tahap ini bukan tahap listing.".into()).into());
+        return Err(Error::Conflict("This stage is not a listing stage.".into()).into());
     }
     if let Some(chosen) = agora_sample::selected_blocks(&state.cx, stage.campaign_id).await? {
         return Ok(chosen);
@@ -136,10 +136,11 @@ async fn open(
 ) -> Result<Access, ApiError> {
     let stage = agora_campaign::stage_info(&state.cx, member.0.org_id, id).await?;
     if !codes(state, &stage).await?.iter().any(|c| c == region) {
-        return Err(Error::NotFound("Blok").into());
+        return Err(Error::NotFound("The block").into());
     }
     let own = agora_assignment::blocks_of(&state.cx, id, Some(member.0.id)).await?;
-    let holder = member.0.has_role(Role::Petugas) && own.iter().any(|b| b.region_code == region);
+    let holder =
+        member.0.has_role(Role::FieldWorker) && own.iter().any(|b| b.region_code == region);
     let reach = agora_iam::reach(&state.cx, &member.0, &REVIEWERS, stage.campaign_id).await;
     let reviewer = match reach {
         Ok(reach) => agora_iam::covers(&reach, region),
@@ -176,7 +177,7 @@ async fn mine(
     State(state): State<AppState>,
     member: Member,
 ) -> Result<Json<Vec<BlockRow>>, ApiError> {
-    let actor = member.need(&[Role::Petugas])?;
+    let actor = member.need(&[Role::FieldWorker])?;
     let mut all = vec![];
     for id in agora_assignment::block_stages(&state.cx, actor.user_id).await? {
         let stage = agora_campaign::stage_info(&state.cx, actor.org_id, id).await?;
@@ -204,7 +205,7 @@ async fn assign(
         .any(|r| !allowed.contains(r) || !agora_iam::covers(&reach, r))
     {
         return Err(
-            Error::Invalid("Ada blok di luar tahap ini atau jangkauan Anda.".into()).into(),
+            Error::Invalid("Some blocks are outside this stage or your scope.".into()).into(),
         );
     }
     let (regions, to) = (&body.regions, body.to);
@@ -225,7 +226,7 @@ async fn detail(
         agora_region::names(&state.cx, member.0.org_id, std::slice::from_ref(&region)).await?;
     let open = !matches!(
         detail.block.status,
-        BlockStatus::Diajukan | BlockStatus::Disahkan
+        BlockStatus::Submitted | BlockStatus::Approved
     );
     Ok(Json(BlockPage {
         name: names.into_values().next().unwrap_or_default(),
@@ -235,7 +236,7 @@ async fn detail(
     }))
 }
 
-/// Hanya pemegang blok yang boleh mengubah isinya.
+/// Only the holder of a block may change its contents.
 async fn holder(
     state: &AppState,
     member: &Member,
@@ -244,7 +245,7 @@ async fn holder(
 ) -> Result<Access, ApiError> {
     let access = open(state, member, id, region).await?;
     if !access.holder {
-        return Err(Error::Conflict("Blok ini tidak ditugaskan kepada Anda.".into()).into());
+        return Err(Error::Conflict("This block is not assigned to you.".into()).into());
     }
     access.stage.require_running()?;
     Ok(access)
@@ -259,13 +260,14 @@ async fn set_status(
     Path((id, region)): Path<(Uuid, String)>,
     Json(body): Json<SetBlockStatus>,
 ) -> Result<StatusCode, ApiError> {
-    let access = if body.status == BlockStatus::Diajukan {
+    let access = if body.status == BlockStatus::Submitted {
         holder(&state, &member, id, &region).await?
     } else {
         let access = open(&state, &member, id, &region).await?;
         if !access.reviewer || access.holder {
             return Err(Error::Conflict(
-                "Listing harus disahkan orang lain, bukan pengisinya.".into(),
+                "A listing must be approved by someone other than the person who filled it in."
+                    .into(),
             )
             .into());
         }

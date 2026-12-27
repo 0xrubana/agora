@@ -1,4 +1,4 @@
-//! `/v1/audit`: catatan perubahan dan keadaan antrean surel.
+//! `/v1/audit`: change log and state of the email queue.
 
 use agora_iam::{Error, Role};
 use agora_notify::{AuditEntry, QueueStatus};
@@ -26,7 +26,7 @@ pub fn router() -> OpenApiRouter<AppState> {
 #[derive(Deserialize, IntoParams)]
 pub struct AuditQuery {
     user: Option<Uuid>,
-    /// Hanya catatan sebelum nomor ini, untuk halaman berikutnya.
+    /// Only entries before this number, for the next page.
     before: Option<i64>,
 }
 
@@ -59,7 +59,7 @@ async fn list(
 
 #[derive(Serialize, ToSchema)]
 pub struct MailStatus {
-    /// Tanpa server surel, pesan hanya menunggu di antrean.
+    /// Without a mail server, messages just wait in the queue.
     configured: bool,
     #[serde(flatten)]
     queue: QueueStatus,
@@ -71,7 +71,7 @@ async fn queue(
     State(state): State<AppState>,
     member: Member,
 ) -> Result<Json<MailStatus>, ApiError> {
-    let actor = member.need(&[Role::AdminSistem, Role::ManajerKegiatan])?;
+    let actor = member.need(&[Role::SystemAdmin, Role::CampaignManager])?;
     Ok(Json(MailStatus {
         configured: agora_worker::mail_configured(),
         queue: agora_notify::queue_status(&state.cx, actor.org_id).await?,

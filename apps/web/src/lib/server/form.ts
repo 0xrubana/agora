@@ -16,15 +16,15 @@ export function readUser(form: FormData): Schemas['UpdateUser'] {
 	};
 }
 
-/** Kosong menjadi null, supaya API membedakannya dari teks. */
+/** Empty becomes null, so that the API can tell it apart from text. */
 export const optional = (form: FormData, name: string) => text(form, name).trim() || null;
 
 export const integer = (form: FormData, name: string) => Math.trunc(Number(text(form, name))) || 0;
 
-/** Awalan kode wilayah, dipisah koma, spasi, atau baris baru. */
+/** Region code prefixes, separated by commas, spaces, or line breaks. */
 export const codes = (form: FormData, name: string) => text(form, name).split(/[\s,;]+/).filter(Boolean);
 
-/** Berkas teks; Excel di Windows sering menyimpan CSV dalam Windows-1252. */
+/** Text file; Excel on Windows often saves CSV as Windows-1252. */
 export async function file(form: FormData, name = 'file'): Promise<string> {
 	const value = form.get(name);
 	if (!(value instanceof File) || !value.size) return '';
@@ -36,5 +36,5 @@ export async function file(form: FormData, name = 'file'): Promise<string> {
 	}
 }
 
-/** Tanggal di formulir berarti akhir hari itu di WIB. */
+/** A date in a form means the end of that day in Western Indonesia Time. */
 export const endOfDay = (day: string) => `${day}T23:59:59+07:00`;

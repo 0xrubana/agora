@@ -1,7 +1,7 @@
-//! M09 Pendataan: dokumen isian, riwayat peristiwa, status, media. Juga sisi server dari
-//! M12: tautan dan sesi responden.
+//! M09 Enumeration: response documents, event history, status, media. Also the server side of M12:
+//! respondent links and sessions.
 //!
-//! Modul lain hanya boleh memanggil antarmuka publik crate ini, bukan tabelnya.
+//! Other modules may only call this crate's public interface, never its tables.
 
 mod access;
 mod document;
@@ -13,10 +13,11 @@ pub use access::{
     request_email_code, resume, session, start,
 };
 pub use document::{
-    Aggregate, Answers, Author, AuthorKind, Channel, Document, DocumentFilter, DocumentPage,
-    HistoryItem, NewVisit, Outcome, Status, StatusChange, Visit, aggregate, answers, change_status,
-    create_repeat, ensure, events, fast_limit, final_documents, finalize, get, hand_over, holders,
-    list, open_held, prepare, push, status_history, submit, submitted, view, visit, visits,
+    Aggregate, Author, AuthorKind, Channel, Document, DocumentAnswers, DocumentFilter,
+    DocumentPage, HistoryItem, NewVisit, Outcome, Status, StatusChange, Visit, aggregate, answers,
+    change_status, create_repeat, ensure, events, fast_limit, final_documents, finalize, get,
+    hand_over, holders, list, open_held, prepare, push, status_history, submit, submitted, view,
+    visit, visits,
 };
 pub use links::{
     AccessLink, Candidate, Invitation, LinkKind, NewGenericLink, Verification, candidates,

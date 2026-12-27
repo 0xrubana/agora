@@ -1,13 +1,13 @@
-//! Dokumen isian: menerima peristiwa, mengirim, dan berpindah status.
+//! Response documents: receiving events, submitting, and changing status.
 
 use std::collections::HashSet;
 
 use agora_campaign::StageInfo;
-use agora_form::{Isian, Jawaban, Kerahasiaan, Posisi, Tampilan};
+use agora_form::{Answer, Answers, Confidentiality, Position, View};
 use agora_iam::common::{Result, conflict, invalid, paragraph};
 use agora_iam::{Cx, Error, text_enum};
 use agora_listing::UnitRef;
-use agora_sync_proto::{Diterima, Peristiwa, Perubahan, terapkan};
+use agora_sync_proto::{Accepted, AnswerEvent, Change, apply};
 use serde::{Deserialize, Serialize};
 use sqlx::PgConnection;
 use time::{Duration, OffsetDateTime};
@@ -19,47 +19,47 @@ const MAX_EVENTS: usize = 500;
 const MAX_EVENT_BYTES: usize = 16 * 1024;
 const MAX_ANSWERS_BYTES: usize = 2 * 1024 * 1024;
 const MAX_ROWS: usize = 500;
-/// Jeda lebih lama dari ini tidak dihitung sebagai waktu aktif.
+/// A pause longer than this does not count as active time.
 const IDLE: Duration = Duration::minutes(5);
 
 text_enum!(Status {
-    Ditugaskan = "ditugaskan",
-    Dikerjakan = "dikerjakan",
-    Terkirim = "terkirim",
-    Dikembalikan = "dikembalikan",
-    Disetujui = "disetujui",
+    Assigned = "ditugaskan",
+    InProgress = "dikerjakan",
+    Submitted = "terkirim",
+    Returned = "dikembalikan",
+    Approved = "disetujui",
     Final = "final",
-    TanpaRespons = "tanpa_respons",
+    NonResponse = "tanpa_respons",
 });
 
 impl Status {
     pub fn editable(self) -> bool {
         matches!(
             self,
-            Status::Ditugaskan | Status::Dikerjakan | Status::Dikembalikan
+            Status::Assigned | Status::InProgress | Status::Returned
         )
     }
 }
 
 text_enum!(Channel {
-    Petugas = "petugas",
-    TautanUnik = "tautan_unik",
-    TautanGenerik = "tautan_generik",
+    FieldWorker = "petugas",
+    UniqueLink = "tautan_unik",
+    GenericLink = "tautan_generik",
 });
 text_enum!(AuthorKind {
-    Petugas = "petugas",
-    Responden = "responden",
-    Pengawas = "pengawas",
+    FieldWorker = "petugas",
+    Respondent = "responden",
+    Supervisor = "pengawas",
 });
 text_enum!(Outcome {
-    JanjiUlang = "janji_ulang",
-    TidakDitemukan = "tidak_ditemukan",
-    Menolak = "menolak",
-    Pindah = "pindah",
-    Lainnya = "lainnya",
+    Revisit = "janji_ulang",
+    NotFound = "tidak_ditemukan",
+    Refused = "menolak",
+    Moved = "pindah",
+    Other = "lainnya",
 });
 
-/// Siapa yang mengisi atau mengubah status.
+/// Who filled in or changed the status.
 #[derive(Clone, Copy, Debug)]
 pub struct Author {
     pub kind: AuthorKind,
@@ -76,7 +76,7 @@ pub struct Document {
     pub form_id: Uuid,
     pub form_version: i32,
     pub unit_id: Option<Uuid>,
-    /// `utama` atau `ulang`.
+    /// `utama` or `ulang`.
     pub kind: String,
     pub region_code: String,
     pub status: Status,
@@ -107,18 +107,18 @@ pub struct DocumentFilter<'a> {
     pub statuses: Vec<&'static str>,
     pub region: &'a str,
     pub kind: Option<&'static str>,
-    /// Hanya dokumen ini.
+    /// This document only.
     pub only: Option<Vec<Uuid>>,
     pub page: u32,
 }
 
-/// Isian terkini beserta kuesionernya.
+/// The current response together with its questionnaire.
 #[derive(Debug, Serialize, ToSchema)]
-pub struct Answers {
-    /// Teks kuesioner versi yang dipakai dokumen ini.
+pub struct DocumentAnswers {
+    /// Text of the questionnaire version this document uses.
     pub source: String,
     #[schema(value_type = Object)]
-    pub isian: Isian,
+    pub answers: Answers,
 }
 
 #[derive(Debug, Serialize, ToSchema)]
@@ -128,7 +128,7 @@ pub struct HistoryItem {
     pub author_id: Uuid,
     #[serde(with = "time::serde::rfc3339")]
     pub at: OffsetDateTime,
-    pub change: Perubahan,
+    pub change: Change,
 }
 
 #[derive(Debug, Serialize, ToSchema)]
@@ -156,12 +156,12 @@ pub struct NewVisit {
     pub outcome: Outcome,
     #[serde(default)]
     pub note: String,
-    /// Kasus ditutup sebagai tanpa respons.
+    /// The case is closed as non-response.
     #[serde(default)]
     pub close: bool,
 }
 
-/// Menyiapkan partisi riwayat untuk satu kegiatan. Aman dipanggil berulang.
+/// Prepares the history partition for one campaign. Safe to call repeatedly.
 pub async fn prepare(cx: &Cx, campaign: Uuid) -> Result<()> {
     sqlx::query("SELECT response.ensure_partition($1)")
         .bind(campaign)
@@ -170,8 +170,8 @@ pub async fn prepare(cx: &Cx, campaign: Uuid) -> Result<()> {
     Ok(())
 }
 
-/// Membuat dokumen untuk unit yang belum punya. Yang sudah ada tidak diubah. Mengembalikan
-/// ID dokumen semua unit, urut seperti `units`.
+/// Creates documents for units that have none. Existing ones are untouched. Returns the document
+/// IDs of all units, in the order of `units`.
 pub async fn ensure(
     cx: &Cx,
     stage: &StageInfo,
@@ -212,8 +212,8 @@ pub async fn ensure(
     Ok(found.into_iter().map(|r| r.id).collect())
 }
 
-/// Menyerahkan dokumen yang belum terkirim ke satu petugas. Isian yang sudah ada tetap.
-/// Mengembalikan ID yang sekarang dipegangnya; dokumen yang sudah terkirim tidak ikut.
+/// Hands documents that have not been submitted to one worker. Existing answers are kept. Returns
+/// the IDs they now hold; submitted documents are left out.
 pub async fn hand_over(cx: &Cx, ids: &[Uuid], holder: Uuid) -> Result<Vec<Uuid>> {
     let mut tx = cx.db.begin().await?;
     let moved = sqlx::query_scalar!(
@@ -225,7 +225,7 @@ pub async fn hand_over(cx: &Cx, ids: &[Uuid], holder: Uuid) -> Result<Vec<Uuid>>
     )
     .fetch_all(&mut *tx)
     .await?;
-    // Hanya satu pengisi pada satu waktu.
+    // Only one person fills it in at a time.
     sqlx::query!(
         "DELETE FROM response.respondent_session WHERE response_id = ANY($1)",
         &moved
@@ -259,7 +259,7 @@ async fn fetch(conn: &mut PgConnection, id: Uuid, lock: bool) -> Result<Document
     )
     .fetch_optional(conn)
     .await?
-    .ok_or(Error::NotFound("Dokumen"))
+    .ok_or(Error::NotFound("The document"))
 }
 
 pub async fn list(
@@ -300,7 +300,7 @@ pub async fn list(
            AND starts_with(region_code, $5) AND ($6::text IS NULL OR kind = $6)
            AND EXISTS (SELECT 1 FROM unnest($7::text[]) p WHERE starts_with(region_code, p))
            AND ($10::uuid[] IS NULL OR id = ANY($10))
-         -- Yang paling lama menunggu di depan.
+         -- Longest waiting first.
          ORDER BY submitted_at NULLS LAST, region_code, id LIMIT $8 OFFSET $9",
         org,
         filter.stage,
@@ -322,7 +322,7 @@ pub async fn list(
     })
 }
 
-async fn snapshot(cx: &Cx, conn: &mut PgConnection, id: Uuid) -> Result<Isian> {
+async fn snapshot(cx: &Cx, conn: &mut PgConnection, id: Uuid) -> Result<Answers> {
     let sealed = sqlx::query_scalar!(
         "SELECT content FROM response.response_snapshot WHERE response_id = $1",
         id
@@ -331,33 +331,29 @@ async fn snapshot(cx: &Cx, conn: &mut PgConnection, id: Uuid) -> Result<Isian> {
     .await?;
     match sealed {
         Some(sealed) => cx.vault.open_json(id.as_bytes(), &sealed),
-        None => Ok(Isian::default()),
+        None => Ok(Answers::default()),
     }
 }
 
-pub async fn answers(cx: &Cx, doc: &Document) -> Result<Answers> {
+pub async fn answers(cx: &Cx, doc: &Document) -> Result<DocumentAnswers> {
     let form = agora_questionnaire::compiled(&cx.db, doc.form_id, doc.form_version).await?;
-    Ok(Answers {
+    Ok(DocumentAnswers {
         source: form.source.clone(),
-        isian: snapshot(cx, &mut *cx.db.acquire().await?, doc.id).await?,
+        answers: snapshot(cx, &mut *cx.db.acquire().await?, doc.id).await?,
     })
 }
 
-/// Keadaan layar menurut server.
-pub async fn view(cx: &Cx, doc: &Document) -> Result<Tampilan> {
+/// Screen state according to the server.
+pub async fn view(cx: &Cx, doc: &Document) -> Result<View> {
     let form = agora_questionnaire::compiled(&cx.db, doc.form_id, doc.form_version).await?;
-    let isian = snapshot(cx, &mut *cx.db.acquire().await?, doc.id).await?;
-    Ok(agora_form::tampilkan(
-        &form.form,
-        &isian,
-        &Posisi::default(),
-    ))
+    let answers = snapshot(cx, &mut *cx.db.acquire().await?, doc.id).await?;
+    Ok(agora_form::view(&form.form, &answers, &Position::default()))
 }
 
-/// Menerima peristiwa. Yang sudah pernah diterima dilewati, jadi kiriman aman diulang.
-pub async fn push(cx: &Cx, id: Uuid, author: Author, events: &[Peristiwa]) -> Result<Diterima> {
+/// Receives events. Those already received are skipped, so repeating a submission is safe.
+pub async fn push(cx: &Cx, id: Uuid, author: Author, events: &[AnswerEvent]) -> Result<Accepted> {
     if events.len() > MAX_EVENTS {
-        return invalid(format!("Maksimal {MAX_EVENTS} peristiwa per kiriman."));
+        return invalid(format!("At most {MAX_EVENTS} events per submission."));
     }
     let mut tx = cx.db.begin().await?;
     let doc = fetch(&mut tx, id, true).await?;
@@ -379,20 +375,20 @@ pub async fn push(cx: &Cx, id: Uuid, author: Author, events: &[Peristiwa]) -> Re
     .await?
     .into_iter()
     .collect();
-    let fresh: Vec<&Peristiwa> = events.iter().filter(|e| seen.insert(e.id)).collect();
+    let fresh: Vec<&AnswerEvent> = events.iter().filter(|e| seen.insert(e.id)).collect();
     if fresh.is_empty() {
-        return Ok(Diterima {
-            baru: 0,
-            urutan: row.seq,
+        return Ok(Accepted {
+            accepted: 0,
+            last_seq: row.seq,
         });
     }
     if !doc.status.editable() {
-        return conflict("Dokumen ini sudah terkirim, jadi isiannya tidak bisa diubah.");
+        return conflict("This document has been submitted, so its answers cannot be changed.");
     }
 
     let compiled = agora_questionnaire::compiled(&mut *tx, doc.form_id, doc.form_version).await?;
-    let variables = &compiled.form.model.variabel;
-    let mut isian = snapshot(cx, &mut tx, id).await?;
+    let variables = &compiled.form.model.variables;
+    let mut answers = snapshot(cx, &mut tx, id).await?;
     let now = OffsetDateTime::now_utc();
     let mut seq = row.seq;
     let mut last = row.last_event_at;
@@ -400,23 +396,25 @@ pub async fn push(cx: &Cx, id: Uuid, author: Author, events: &[Peristiwa]) -> Re
     let mut sensitive = row.sensitive;
     let (mut seqs, mut times, mut payloads) = (vec![], vec![], vec![]);
     for event in &fresh {
-        let bytes = serde_json::to_vec(&event.perubahan).map_err(agora_iam::common::internal)?;
+        let bytes = serde_json::to_vec(&event.change).map_err(agora_iam::common::internal)?;
         if bytes.len() > MAX_EVENT_BYTES {
-            return invalid("Satu jawaban terlalu panjang.");
+            return invalid("An answer is too long.");
         }
-        if let Perubahan::Jawab {
-            variabel, jawaban, ..
-        } = &event.perubahan
+        if let Change::Answer {
+            variable, answer, ..
+        } = &event.change
         {
-            let Some(variable) = variables.iter().find(|v| v.id == *variabel) else {
-                return invalid(format!("Variabel {variabel} tidak ada di kuesioner ini."));
+            let Some(variable) = variables.iter().find(|v| v.id == *variable) else {
+                return invalid(format!(
+                    "Variable {variable} does not exist in this questionnaire."
+                ));
             };
-            sensitive |= variable.kerahasiaan == Some(Kerahasiaan::Rahasia)
-                && matches!(jawaban, Some(Jawaban::Isi(_)));
+            sensitive |= variable.confidentiality == Some(Confidentiality::Confidential)
+                && matches!(answer, Some(Answer::Value(_)));
         }
-        terapkan(&mut isian, &event.perubahan);
-        // Jam perangkat bisa salah; yang di masa depan dianggap sekarang.
-        let at = event.waktu.min(now);
+        apply(&mut answers, &event.change);
+        // Device clocks can be wrong; anything in the future counts as now.
+        let at = event.when.min(now);
         if let Some(gap) = last
             .map(|l| at - l)
             .filter(|g| g.is_positive() && *g <= IDLE)
@@ -429,12 +427,12 @@ pub async fn push(cx: &Cx, id: Uuid, author: Author, events: &[Peristiwa]) -> Re
         times.push(at);
         payloads.push(cx.vault.seal(event.id.as_bytes(), &bytes)?);
     }
-    if isian.baris.values().any(|rows| rows.len() > MAX_ROWS) {
-        return invalid(format!("Maksimal {MAX_ROWS} baris per daftar."));
+    if answers.rows.values().any(|rows| rows.len() > MAX_ROWS) {
+        return invalid(format!("At most {MAX_ROWS} rows per list."));
     }
-    let content = serde_json::to_vec(&isian).map_err(agora_iam::common::internal)?;
+    let content = serde_json::to_vec(&answers).map_err(agora_iam::common::internal)?;
     if content.len() > MAX_ANSWERS_BYTES {
-        return invalid("Isian dokumen ini terlalu besar.");
+        return invalid("The responses in this document are too large.");
     }
 
     let fresh_ids: Vec<Uuid> = fresh.iter().map(|e| e.id).collect();
@@ -476,13 +474,13 @@ pub async fn push(cx: &Cx, id: Uuid, author: Author, events: &[Peristiwa]) -> Re
     )
     .execute(&mut *tx)
     .await?;
-    if doc.status == Status::Ditugaskan {
-        set_status(&mut tx, &doc, Status::Dikerjakan, author, "").await?;
+    if doc.status == Status::Assigned {
+        set_status(&mut tx, &doc, Status::InProgress, author, "").await?;
     }
     tx.commit().await?;
-    Ok(Diterima {
-        baru: fresh.len(),
-        urutan: seq,
+    Ok(Accepted {
+        accepted: fresh.len(),
+        last_seq: seq,
     })
 }
 
@@ -521,33 +519,33 @@ async fn set_status(
     Ok(())
 }
 
-/// Mengirim dokumen setelah server memeriksa ulang semuanya. Mengembalikan pesan rule
-/// "di server", yang hanya untuk pengawas.
-pub async fn submit(cx: &Cx, id: Uuid, author: Author) -> Result<Vec<agora_form::Pesan>> {
+/// Submits a document after the server has checked everything again. Returns the messages of "di
+/// server" rules, which are only for supervisors.
+pub async fn submit(cx: &Cx, id: Uuid, author: Author) -> Result<Vec<agora_form::Message>> {
     let mut tx = cx.db.begin().await?;
     let doc = fetch(&mut tx, id, true).await?;
-    if doc.status == Status::Terkirim {
-        return Ok(vec![]); // kiriman ulang karena balasan pertama tidak sampai
+    if doc.status == Status::Submitted {
+        return Ok(vec![]); // resubmission because the first reply never arrived
     }
     if !doc.status.editable() {
-        return conflict("Dokumen ini tidak bisa dikirim lagi.");
+        return conflict("This document cannot be submitted again.");
     }
     let compiled = agora_questionnaire::compiled(&mut *tx, doc.form_id, doc.form_version).await?;
     let form = &compiled.form;
-    let isian = snapshot(cx, &mut tx, id).await?;
-    let view = agora_form::tampilkan(form, &isian, &Posisi::default());
-    if !view.bisa_kirim {
+    let answers = snapshot(cx, &mut tx, id).await?;
+    let view = agora_form::view(form, &answers, &Position::default());
+    if !view.can_submit {
         let blocking = view
-            .pesan
+            .messages
             .iter()
-            .find(|m| m.tingkat == agora_form::Tingkat::Galat);
+            .find(|m| m.level == agora_form::Level::Error);
         return invalid(match blocking {
-            Some(m) => format!("Belum bisa dikirim. {}", m.teks),
-            None if view.kurang > 0 => format!(
-                "Belum bisa dikirim: {} pertanyaan wajib belum dijawab.",
-                view.kurang
+            Some(m) => format!("Cannot submit yet. {}", m.text),
+            None if view.missing > 0 => format!(
+                "Cannot submit yet: {} required questions are unanswered.",
+                view.missing
             ),
-            None => "Belum bisa dikirim: ada peringatan yang perlu diberi alasan.".to_owned(),
+            None => "Cannot submit yet: some warnings need a reason.".to_owned(),
         });
     }
 
@@ -558,14 +556,14 @@ pub async fn submit(cx: &Cx, id: Uuid, author: Author) -> Result<Vec<agora_form:
     )
     .execute(&mut *tx)
     .await?;
-    // Wawancara ulang memang mengulang identitas yang sama.
+    // A re-interview repeats the same identity on purpose.
     let compared = if doc.kind == "utama" {
-        agora_form::variabel_ganda(form)
+        agora_form::duplicate_variables(form)
     } else {
         vec![]
     };
     for variable in compared {
-        for (row, text) in texts(&isian, &variable) {
+        for (row, text) in texts(&answers, &variable) {
             let hash = cx.vault.hash("ganda", &agora_listing::normalize(&text));
             let elsewhere = sqlx::query_scalar!(
                 r#"SELECT EXISTS (SELECT 1 FROM response.blind_index
@@ -592,28 +590,28 @@ pub async fn submit(cx: &Cx, id: Uuid, author: Author) -> Result<Vec<agora_form:
             .await?;
         }
     }
-    let messages = agora_form::periksa_server(form, &isian, &duplicates);
-    set_status(&mut tx, &doc, Status::Terkirim, author, "").await?;
+    let messages = agora_form::server_messages(form, &answers, &duplicates);
+    set_status(&mut tx, &doc, Status::Submitted, author, "").await?;
     tx.commit().await?;
     Ok(messages)
 }
 
-/// Jawaban terisi satu variabel di semua barisnya, sebagai teks.
-fn texts(isian: &Isian, variable: &str) -> Vec<(Option<String>, String)> {
-    let text = |answer: Option<&Jawaban>| match answer {
-        Some(Jawaban::Isi(serde_json::Value::String(text))) if !text.trim().is_empty() => {
+/// Filled-in answers of one variable over all its rows, as text.
+fn texts(answers: &Answers, variable: &str) -> Vec<(Option<String>, String)> {
+    let text = |answer: Option<&Answer>| match answer {
+        Some(Answer::Value(serde_json::Value::String(text))) if !text.trim().is_empty() => {
             Some(text.clone())
         }
-        Some(Jawaban::Isi(value @ serde_json::Value::Number(_))) => Some(value.to_string()),
+        Some(Answer::Value(value @ serde_json::Value::Number(_))) => Some(value.to_string()),
         _ => None,
     };
-    let own = text(isian.nilai.get(variable)).map(|t| (None, t));
-    let rows = isian.baris.values().flatten();
-    let rows = rows.filter_map(|r| Some((Some(r.kunci.clone()), text(r.nilai.get(variable))?)));
+    let own = text(answers.values.get(variable)).map(|t| (None, t));
+    let rows = answers.rows.values().flatten();
+    let rows = rows.filter_map(|r| Some((Some(r.key.clone()), text(r.values.get(variable))?)));
     own.into_iter().chain(rows).collect()
 }
 
-/// Keputusan pengawas atau manajer. Perpindahan yang tidak dikenal ditolak.
+/// Decision by a supervisor or manager. Unknown transitions are rejected.
 pub async fn change_status(
     cx: &Cx,
     id: Uuid,
@@ -621,25 +619,25 @@ pub async fn change_status(
     to: Status,
     reason: &str,
 ) -> Result<Document> {
-    let reason = paragraph(reason, "Alasan", 2000)?;
+    let reason = paragraph(reason, "Reason", 2000)?;
     let mut tx = cx.db.begin().await?;
     let doc = fetch(&mut tx, id, true).await?;
     let allowed = matches!(
         (doc.status, to),
-        (Status::Terkirim, Status::Disetujui | Status::Dikembalikan)
-            | (Status::Disetujui, Status::Final | Status::Dikembalikan)
-            | (Status::Final, Status::Dikembalikan)
-            | (Status::TanpaRespons, Status::Ditugaskan)
+        (Status::Submitted, Status::Approved | Status::Returned)
+            | (Status::Approved, Status::Final | Status::Returned)
+            | (Status::Final, Status::Returned)
+            | (Status::NonResponse, Status::Assigned)
     );
     if !allowed {
         return conflict(format!(
-            "Dokumen berstatus {} tidak bisa menjadi {}. Muat ulang halaman ini.",
+            "A document with status {} cannot become {}. Reload this page.",
             doc.status.as_str().replace('_', " "),
             to.as_str().replace('_', " ")
         ));
     }
     if doc.status == Status::Final && reason.is_empty() {
-        return invalid("Tulis alasan membuka kembali dokumen final.");
+        return invalid("Write the reason for reopening a final document.");
     }
     set_status(&mut tx, &doc, to, author, &reason).await?;
     tx.commit().await?;
@@ -647,14 +645,14 @@ pub async fn change_status(
 }
 
 pub async fn visit(cx: &Cx, id: Uuid, author: Author, new: NewVisit) -> Result<Document> {
-    let note = paragraph(&new.note, "Catatan", 1000)?;
-    if new.close && new.outcome == Outcome::JanjiUlang {
-        return invalid("Kasus dengan janji ulang belum bisa ditutup.");
+    let note = paragraph(&new.note, "Notes", 1000)?;
+    if new.close && new.outcome == Outcome::Revisit {
+        return invalid("A case with a scheduled revisit cannot be closed yet.");
     }
     let mut tx = cx.db.begin().await?;
     let doc = fetch(&mut tx, id, true).await?;
     if !doc.status.editable() {
-        return conflict("Dokumen ini sudah terkirim atau ditutup.");
+        return conflict("This document has been submitted or closed.");
     }
     sqlx::query!(
         "INSERT INTO response.visit (id, response_id, outcome, note, user_id)
@@ -675,7 +673,7 @@ pub async fn visit(cx: &Cx, id: Uuid, author: Author, new: NewVisit) -> Result<D
     .execute(&mut *tx)
     .await?;
     if new.close {
-        set_status(&mut tx, &doc, Status::TanpaRespons, author, &note).await?;
+        set_status(&mut tx, &doc, Status::NonResponse, author, &note).await?;
     }
     tx.commit().await?;
     get(cx, id).await
@@ -702,7 +700,7 @@ pub async fn status_history(cx: &Cx, id: Uuid) -> Result<Vec<StatusChange>> {
     .await?)
 }
 
-/// Seluruh riwayat perubahan jawaban, terbaru di depan.
+/// The full history of answer changes, newest first.
 pub async fn events(cx: &Cx, doc: &Document) -> Result<Vec<HistoryItem>> {
     let rows = sqlx::query!(
         "SELECT id, seq, author_kind, author_id, client_at, payload FROM response.response_event
@@ -725,7 +723,7 @@ pub async fn events(cx: &Cx, doc: &Document) -> Result<Vec<HistoryItem>> {
         .collect()
 }
 
-/// Dokumen kosong untuk wawancara ulang atas unit yang sama.
+/// An empty document for re-interviewing the same unit.
 pub async fn create_repeat(cx: &Cx, origin: &Document, holder: Uuid) -> Result<Uuid> {
     let id = Uuid::now_v7();
     sqlx::query!(
@@ -742,13 +740,13 @@ pub async fn create_repeat(cx: &Cx, origin: &Document, holder: Uuid) -> Result<U
     .execute(&cx.db)
     .await
     .map_err(agora_iam::common::unique(
-        "Unit ini sudah punya wawancara ulang.",
+        "This unit already has a re-interview.",
     ))?;
     Ok(id)
 }
 
-/// Dokumen yang disetujui atau final beserta isiannya, untuk ekspor.
-pub async fn final_documents(cx: &Cx, stage: Uuid) -> Result<Vec<(Document, Isian)>> {
+/// Approved or final documents with their responses, for export.
+pub async fn final_documents(cx: &Cx, stage: Uuid) -> Result<Vec<(Document, Answers)>> {
     let docs = sqlx::query_as!(
         Document,
         "SELECT id, org_id, campaign_id, stage_id, form_id, form_version, unit_id, kind, region_code,
@@ -773,17 +771,17 @@ pub async fn final_documents(cx: &Cx, stage: Uuid) -> Result<Vec<(Document, Isia
     .collect();
     docs.into_iter()
         .map(|doc| {
-            let isian = match contents.remove(&doc.id) {
+            let answers = match contents.remove(&doc.id) {
                 Some(sealed) => cx.vault.open_json(doc.id.as_bytes(), &sealed)?,
-                None => Isian::default(),
+                None => Answers::default(),
             };
-            Ok((doc, isian))
+            Ok((doc, answers))
         })
         .collect()
 }
 
-/// Unit yang tidak perlu ditugaskan lagi: sudah dipegang petugas (nilainya ID petugas),
-/// sudah selesai, atau undangannya masih berlaku.
+/// Units that no longer need assigning: held by a worker (the value is the worker's ID), finished,
+/// or with an invitation that is still valid.
 pub async fn holders(
     cx: &Cx,
     stage: Uuid,
@@ -806,7 +804,7 @@ pub async fn holders(
     Ok(rows.into_iter().map(|r| (r.unit, r.holder)).collect())
 }
 
-/// Dokumen terbuka milik satu petugas: (ID, kode wilayah).
+/// Open documents of one worker: (ID, region code).
 pub async fn open_held(cx: &Cx, stage: Uuid, holder: Uuid) -> Result<Vec<(Uuid, String)>> {
     let rows = sqlx::query!(
         "SELECT id, region_code FROM response.response
@@ -819,7 +817,7 @@ pub async fn open_held(cx: &Cx, stage: Uuid, holder: Uuid) -> Result<Vec<(Uuid, 
     Ok(rows.into_iter().map(|r| (r.id, r.region_code)).collect())
 }
 
-/// Dokumen utama yang pernah terkirim di satu tahap.
+/// Main documents of one stage that were ever submitted.
 pub async fn submitted(cx: &Cx, stage: Uuid) -> Result<Vec<Document>> {
     Ok(sqlx::query_as!(
         Document,
@@ -834,7 +832,7 @@ pub async fn submitted(cx: &Cx, stage: Uuid) -> Result<Vec<Document>> {
     .await?)
 }
 
-/// Batas durasi yang dianggap terlalu cepat; `None` bila pembandingnya belum cukup.
+/// Duration limit considered too fast; `None` when there is not enough to compare with.
 pub async fn fast_limit(cx: &Cx, doc: &Document, percentile: f64) -> Result<Option<f64>> {
     let row = sqlx::query!(
         r#"SELECT count(*) AS "n!", percentile_cont($3) WITHIN GROUP (ORDER BY active_seconds) AS limit_seconds
@@ -849,7 +847,7 @@ pub async fn fast_limit(cx: &Cx, doc: &Document, percentile: f64) -> Result<Opti
     Ok(row.limit_seconds.filter(|_| row.n >= 20))
 }
 
-/// Rekap satu tahap per wilayah dan petugas, bahan dasbor.
+/// Summary of one stage per region and worker, the raw material of the dashboard.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Aggregate {
     pub region_code: String,
@@ -860,7 +858,7 @@ pub struct Aggregate {
     pub returned: i64,
     pub approved: i64,
     pub nonresponse: i64,
-    /// Pernah terkirim.
+    /// Ever submitted.
     pub sent: i64,
     pub ever_reviewed: i64,
     pub ever_returned: i64,
@@ -897,7 +895,7 @@ pub async fn aggregate(cx: &Cx, stage: Uuid) -> Result<Vec<Aggregate>> {
     .await?)
 }
 
-/// Menutup pemeriksaan: semua dokumen yang disetujui menjadi final.
+/// Closes the review: every approved document becomes final.
 pub async fn finalize(cx: &Cx, stage: Uuid, author: Author) -> Result<usize> {
     let ids = sqlx::query_scalar!(
         "SELECT id FROM response.response WHERE stage_id = $1 AND status = 'disetujui' ORDER BY id",
@@ -909,7 +907,7 @@ pub async fn finalize(cx: &Cx, stage: Uuid, author: Author) -> Result<usize> {
     let mut count = 0;
     for id in ids {
         let doc = fetch(&mut tx, id, true).await?;
-        if doc.status == Status::Disetujui {
+        if doc.status == Status::Approved {
             set_status(&mut tx, &doc, Status::Final, author, "").await?;
             count += 1;
         }

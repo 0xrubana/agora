@@ -1,4 +1,4 @@
-//! Penyusunan dan penerbitan kuesioner lewat HTTP. Perlu DATABASE_URL.
+//! Designing and publishing questionnaires over HTTP. Needs DATABASE_URL.
 
 mod common;
 
@@ -25,7 +25,7 @@ async fn new_form(c: &Client, token: &str, code: &str) -> String {
 }
 
 #[sqlx::test(migrator = "agora_api::MIGRATOR")]
-async fn dari_draf_sampai_versi_kedua(db: PgPool) {
+async fn from_draft_to_second_version(db: PgPool) {
     let c = Client::new(db);
     let token = designer(&c, "A", "a.id").await;
     let form = new_form(&c, &token, "keluarga").await;
@@ -35,7 +35,7 @@ async fn dari_draf_sampai_versi_kedua(db: PgPool) {
     let (_, version) = c.call("GET", &v1, &token, Value::Null).await;
     let good = version["source"].as_str().unwrap().to_owned();
 
-    // Draf bergalat tetap bisa disimpan, tetapi tidak bisa terbit.
+    // A draft with errors can still be saved, but not published.
     let bad = good.replace("jika umur >= 10", "jika umurr >= 10");
     let (status, saved) = c
         .call("PUT", &v1, &token, json!({ "source": bad, "revision": 1 }))
@@ -50,27 +50,27 @@ async fn dari_draf_sampai_versi_kedua(db: PgPool) {
         "{body}"
     );
 
-    // Revisi lama tidak menimpa yang baru.
+    // An old revision does not overwrite a newer one.
     let (status, body) = c
         .call("PUT", &v1, &token, json!({ "source": good, "revision": 1 }))
         .await;
     assert_eq!(
         (status, &body["code"]),
-        (StatusCode::CONFLICT, &json!("revisi_lama"))
+        (StatusCode::CONFLICT, &json!("stale_revision"))
     );
 
-    // Skenario yang gagal, kode lain, dan nomor versi lain menahan penerbitan.
+    // A failing scenario, a different code, and a different version number all block publishing.
     let mut revision = 2;
     for (source, reason) in [
         (
             good.replace("harap jumlah_bekerja = 1", "harap jumlah_bekerja = 2"),
-            "tidak lulus",
+            "does not pass",
         ),
         (
             good.replace("kuesioner keluarga", "kuesioner lain"),
-            "harus tetap",
+            "must stay",
         ),
-        (good.replace("versi 1 {", "versi 9 {"), "harus 1"),
+        (good.replace("versi 1 {", "versi 9 {"), "must be 1"),
         (good.replace("\"Survei\"", "\"Survei keluarga\""), ""),
     ] {
         c.call(
@@ -94,12 +94,12 @@ async fn dari_draf_sampai_versi_kedua(db: PgPool) {
         }
     }
 
-    // Versi terbit terkunci, juga di basis data.
+    // A published version is locked, in the database too.
     let change = json!({ "source": good, "revision": revision });
     let (status, body) = c.call("PUT", &v1, &token, change).await;
     assert_eq!(
         (status, &body["code"]),
-        (StatusCode::CONFLICT, &json!("sudah_terbit"))
+        (StatusCode::CONFLICT, &json!("published"))
     );
     let direct = sqlx::query("UPDATE questionnaire.form_version SET source = ''")
         .execute(&c.db)
@@ -116,7 +116,7 @@ async fn dari_draf_sampai_versi_kedua(db: PgPool) {
     let (status, _) = c.call("POST", &versions, &token, Value::Null).await;
     assert_eq!(status, StatusCode::CONFLICT);
 
-    // Perubahan tipe ditolak karena data versi 1 tidak akan cocok.
+    // The type change is rejected because version 1 data would no longer fit.
     let v2 = format!("{form}/versions/2");
     let (_, version) = c.call("GET", &v2, &token, Value::Null).await;
     assert!(
@@ -147,19 +147,19 @@ async fn dari_draf_sampai_versi_kedua(db: PgPool) {
         body["message"]
             .as_str()
             .unwrap()
-            .contains("berubah dari teks"),
+            .contains("changed from teks"),
         "{body}"
     );
 }
 
 #[sqlx::test(migrator = "agora_api::MIGRATOR")]
-async fn hak_akses_dan_organisasi(db: PgPool) {
+async fn permissions_and_organisation(db: PgPool) {
     let c = Client::new(db);
     let a = designer(&c, "A", "a.id").await;
     let b = designer(&c, "B", "b.id").await;
     let form = new_form(&c, &a, "keluarga").await;
 
-    // Admin tanpa peran perancang tidak bisa membuka kuesioner.
+    // An admin without the designer role cannot open questionnaires.
     let admin = c.token("admin@a.id", common::PASSWORD).await;
     let (status, _) = c.call("GET", "/v1/forms", &admin, Value::Null).await;
     assert_eq!(status, StatusCode::FORBIDDEN);
@@ -186,7 +186,7 @@ async fn hak_akses_dan_organisasi(db: PgPool) {
         assert_eq!(status, StatusCode::NOT_FOUND, "{method} {path}");
     }
 
-    // Kode unik per organisasi, bukan di seluruh sistem.
+    // Codes are unique per organisation, not across the whole system.
     new_form(&c, &b, "keluarga").await;
     for (code, status) in [
         ("keluarga", StatusCode::CONFLICT),

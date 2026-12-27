@@ -1,6 +1,6 @@
 [package]
 name = "agora-monitor"
-description = "M14 Monitoring: progres, kinerja petugas, peta, peringatan"
+description = "M14 Monitoring: progress, worker performance, map, alerts"
 version.workspace = true
 edition.workspace = true
 publish.workspace = true

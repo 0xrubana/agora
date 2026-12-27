@@ -1,6 +1,6 @@
 [package]
 name = "agora-iam"
-description = "M01 Akses dan organisasi: akun, peran, cakupan wilayah, sesi, perangkat"
+description = "M01 Access and organisation: accounts, roles, region scopes, sessions, devices"
 version.workspace = true
 edition.workspace = true
 publish.workspace = true

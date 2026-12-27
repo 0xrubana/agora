@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { uuid } from './events.ts';
 	import SignaturePad from './SignaturePad.svelte';
-	import type { MediaStore, Variabel } from './types.ts';
+	import type { MediaStore, Variable } from './types.ts';
 
 	let {
 		uid,
@@ -11,18 +11,18 @@
 		onchange
 	}: {
 		uid: string;
-		kind: Variabel['tipe'];
+		kind: Variable['data_type'];
 		value: { id: string; mime: string } | null;
 		media?: MediaStore;
 		onchange: (value: { id: string; mime: string } | null) => void;
 	} = $props();
 
-	const ACCEPT: Partial<Record<Variabel['tipe'], string>> = { foto: 'image/*', audio: 'audio/*', berkas: '.pdf,image/*,audio/*' };
+	const ACCEPT: Partial<Record<Variable['data_type'], string>> = { foto: 'image/*', audio: 'audio/*', berkas: '.pdf,image/*,audio/*' };
 	const MAX_SIDE = 1600;
 	let status = $state('');
 
 
-	/** Mengecilkan foto; menggambar ulang juga membuang metadata seperti lokasi dan jenis ponsel. */
+	/** Shrinks the photo; redrawing also drops metadata such as location and phone model. */
 	async function shrink(file: Blob): Promise<Blob> {
 		const image = await createImageBitmap(file);
 		const scale = Math.min(1, MAX_SIDE / Math.max(image.width, image.height));
@@ -45,7 +45,7 @@
 			status = '';
 
 		} catch {
-			status = 'Berkas ini tidak bisa dibaca. Coba berkas lain.';
+			status = 'This file cannot be read. Try another file.';
 		}
 	}
 </script>

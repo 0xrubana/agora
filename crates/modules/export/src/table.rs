@@ -1,4 +1,4 @@
-//! Tabel netral yang ditulis ke semua format.
+//! Neutral table that is written to every format.
 
 use agora_iam::common::{Result, internal};
 
@@ -14,7 +14,7 @@ pub struct Column {
     pub name: String,
     pub label: String,
     pub numeric: bool,
-    /// Label per kode, untuk variabel pilihan.
+    /// Labels per code, for choice variables.
     pub codes: Vec<(i64, String)>,
 }
 
@@ -42,7 +42,7 @@ pub struct Table {
     pub rows: Vec<Vec<Cell>>,
 }
 
-/// Memotong teks UTF-8 tanpa membelah karakter.
+/// Truncates UTF-8 text without splitting a character.
 pub fn clip(text: &str, bytes: usize) -> &str {
     let mut end = text.len().min(bytes);
     while !text.is_char_boundary(end) {
@@ -51,7 +51,7 @@ pub fn clip(text: &str, bytes: usize) -> &str {
     &text[..end]
 }
 
-/// Nama yang unik (tanpa membedakan huruf besar) dan tidak lebih panjang dari `max`.
+/// A unique name (case-insensitive) no longer than `max`.
 pub fn short_names(table: &Table, max: usize) -> Vec<String> {
     let mut used = std::collections::HashSet::new();
     table
@@ -71,7 +71,7 @@ pub fn short_names(table: &Table, max: usize) -> Vec<String> {
 }
 
 pub fn csv(table: &Table) -> Result<Vec<u8>> {
-    // BOM supaya Excel membaca UTF-8.
+    // BOM so that Excel reads it as UTF-8.
     let mut writer = csv::Writer::from_writer("\u{feff}".as_bytes().to_vec());
     writer
         .write_record(table.columns.iter().map(|c| &c.name))
@@ -80,7 +80,7 @@ pub fn csv(table: &Table) -> Result<Vec<u8>> {
         let cells = row.iter().map(|cell| match cell {
             Cell::Missing => String::new(),
             Cell::Number(n) => n.to_string(),
-            // Lembar kerja menjalankan sel yang diawali tanda ini sebagai rumus.
+            // Spreadsheets execute cells starting with these characters as formulas.
             Cell::Text(text) if text.starts_with(['=', '+', '-', '@', '\t', '\r']) => {
                 format!("'{text}")
             }

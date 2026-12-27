@@ -7,12 +7,12 @@ use utoipa::ToSchema;
 use crate::{IamError, User, UserRow, normalize_email, password};
 
 const LIFETIME: Duration = Duration::hours(12);
-/// Percobaan per email dalam jendela 15 menit (lihat kueri di bawah).
+/// Attempts per email within a 15-minute window (see the query below).
 const MAX_ATTEMPTS: i32 = 5;
 
 #[derive(Debug, Serialize, ToSchema)]
 pub struct Session {
-    /// Token rahasia; server hanya menyimpan hash-nya.
+    /// Secret token; the server only stores its hash.
     pub token: String,
     #[serde(with = "time::serde::rfc3339")]
     pub expires_at: OffsetDateTime,
@@ -22,7 +22,7 @@ pub(crate) fn hash_token(token: &str) -> Vec<u8> {
     Sha256::digest(token.as_bytes()).to_vec()
 }
 
-/// Dihitung sebelum kata sandi diperiksa, sehingga percobaan serentak tetap terbatas.
+/// Counted before the password is checked, so concurrent attempts stay limited too.
 pub(crate) async fn count_attempt(db: &PgPool, email: &str) -> Result<(), IamError> {
     let attempts = sqlx::query_scalar!(
         "INSERT INTO iam.login_attempt AS a (email, attempts, window_start)
@@ -75,7 +75,8 @@ pub async fn login(db: &PgPool, email: &str, password: String) -> Result<Session
     let token: String = bytes.iter().map(|b| format!("{b:02x}")).collect();
     let expires_at = OffsetDateTime::now_utc() + LIFETIME;
 
-    // Syarat diulang di sini: kata sandi atau status bisa berubah selama hash dihitung.
+    // The conditions are repeated here: the password or status may change while the hash is
+    // computed.
     let created = sqlx::query!(
         "INSERT INTO iam.session (token_hash, user_id, expires_at, verified)
          SELECT $1, id, $2, NOT totp_enabled FROM iam.user_account
@@ -100,17 +101,17 @@ pub async fn login(db: &PgPool, email: &str, password: String) -> Result<Session
     Ok(Session { token, expires_at })
 }
 
-/// Pemilik satu sesi dan keadaan autentikasinya.
+/// Owner of a session and its authentication state.
 pub struct Identified {
     pub user: User,
     pub two_factor: bool,
-    /// Kode dua faktornya sudah diperiksa, atau akunnya tidak memakainya.
+    /// The two-factor code has been checked, or the account does not use one.
     pub verified: bool,
-    /// Organisasi mewajibkan dua faktor, tetapi akun ini belum mendaftar.
+    /// The organisation requires two-factor, but this account has not enrolled yet.
     pub must_enroll: bool,
 }
 
-/// Pemilik sesi yang masih berlaku, atau `None`.
+/// Owner of a session that is still valid, or `None`.
 pub async fn authenticate(db: &PgPool, token: &str) -> Result<Option<Identified>, IamError> {
     let row = sqlx::query!(
         r#"SELECT u.id, u.org_id, u.email, u.name, u.active, u.must_change_password, u.totp_enabled,
@@ -148,7 +149,7 @@ pub async fn logout(db: &PgPool, token: &str) -> Result<(), IamError> {
     Ok(())
 }
 
-/// Mengganti kata sandi sendiri. Sesi lain diakhiri; sesi yang dipakai tetap berlaku.
+/// Changes one's own password. Other sessions end; the current one stays valid.
 pub async fn change_password(
     db: &PgPool,
     user: &User,
@@ -159,7 +160,7 @@ pub async fn change_password(
     password::check_strength(&new)?;
     if new == current {
         return Err(IamError::Invalid(
-            "Kata sandi baru harus berbeda dari yang lama.",
+            "The new password must differ from the old one.",
         ));
     }
     count_attempt(db, &user.email).await?;

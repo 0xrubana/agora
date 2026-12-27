@@ -1,6 +1,6 @@
 [package]
 name = "agora-sample"
-description = "M07 Sampling: penyimpanan desain, penarikan, cadangan, dan penimbang"
+description = "M07 Sampling: design storage, draws, reserves, and weights"
 version.workspace = true
 edition.workspace = true
 publish.workspace = true

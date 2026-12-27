@@ -1,33 +1,33 @@
-//! Akun bawaan: satu untuk setiap peran, dibuat saat basis data masih kosong.
+//! Default accounts: one per role, created while the database is still empty.
 
 use agora_iam::{Cx, Error, NewUser, Role, User};
 use agora_workforce::WorkerInput;
 
 const ORG: &str = "Organisasi utama";
 
-/// Email, nama, dan peran akun bawaan.
+/// Email, name, and role of the default accounts.
 pub const ACCOUNTS: [(&str, &str, Role); 8] = [
     ("superadmin@agora.local", "Superadmin", Role::Superadmin),
-    ("admin@agora.local", "Admin Sistem", Role::AdminSistem),
+    ("admin@agora.local", "Admin Sistem", Role::SystemAdmin),
     (
         "manajer@agora.local",
         "Manajer Kegiatan",
-        Role::ManajerKegiatan,
+        Role::CampaignManager,
     ),
     (
         "perancang@agora.local",
         "Perancang Kuesioner",
-        Role::PerancangKuesioner,
+        Role::QuestionnaireDesigner,
     ),
-    ("metodolog@agora.local", "Metodolog", Role::Metodolog),
-    ("pengawas@agora.local", "Pengawas", Role::Pengawas),
-    ("petugas@agora.local", "Petugas", Role::Petugas),
-    ("analis@agora.local", "Analis", Role::Analis),
+    ("metodolog@agora.local", "Metodolog", Role::Methodologist),
+    ("pengawas@agora.local", "Pengawas", Role::Supervisor),
+    ("petugas@agora.local", "Petugas", Role::FieldWorker),
+    ("analis@agora.local", "Analis", Role::Analyst),
 ];
 
-/// Mengembalikan kata sandi awal bila akunnya baru dibuat; `None` bila sudah ada pengguna.
+/// Returns the initial password if the accounts were just created; `None` if users already exist.
 ///
-/// Tanpa `password`, kata sandinya acak dan wajib diganti saat pertama masuk.
+/// Without `password`, it is random and must be changed at first sign-in.
 pub async fn default_accounts(cx: &Cx, password: Option<&str>) -> Result<Option<String>, Error> {
     let accounts = ACCOUNTS.map(|(email, name, role)| NewUser {
         email: email.to_owned(),
@@ -41,8 +41,8 @@ pub async fn default_accounts(cx: &Cx, password: Option<&str>) -> Result<Option<
     else {
         return Ok(None);
     };
-    // Pengawas dan petugas perlu tercatat sebagai petugas supaya bisa ditempatkan di kegiatan.
-    for (code, role) in [("PGW-01", Role::Pengawas), ("PTG-01", Role::Petugas)] {
+    // Supervisors and field workers must be registered as workers before they can join a campaign.
+    for (code, role) in [("PGW-01", Role::Supervisor), ("PTG-01", Role::FieldWorker)] {
         if let Some(user) = users.iter().find(|u| u.roles == [role]) {
             add_worker(cx, code, user).await?;
         }

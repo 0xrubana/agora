@@ -1,4 +1,4 @@
-//! `/v1/stages/{id}/dashboard`, `/reinterviews`: monitoring dan mutu.
+//! `/v1/stages/{id}/dashboard`, `/reinterviews`: monitoring and quality.
 
 use std::{convert::Infallible, time::Duration};
 
@@ -18,7 +18,7 @@ use uuid::Uuid;
 
 use crate::{AppState, auth::Member, campaigns::VIEWERS, error::ApiError};
 
-const REVIEWERS: [Role; 2] = [Role::ManajerKegiatan, Role::Pengawas];
+const REVIEWERS: [Role; 2] = [Role::CampaignManager, Role::Supervisor];
 
 pub fn router() -> OpenApiRouter<AppState> {
     OpenApiRouter::new()
@@ -31,7 +31,7 @@ pub fn router() -> OpenApiRouter<AppState> {
 
 #[derive(Deserialize, IntoParams)]
 pub struct DashboardQuery {
-    /// Awalan kode wilayah.
+    /// Region code prefix.
     #[serde(default)]
     region: String,
 }
@@ -39,7 +39,7 @@ pub struct DashboardQuery {
 #[derive(Deserialize, ToSchema)]
 pub struct ChooseRepeats {
     per_worker: u32,
-    /// Pewawancara ulang; dokumennya sendiri tidak akan terpilih.
+    /// The re-interviewer; their own documents are never picked.
     to: Uuid,
 }
 
@@ -65,7 +65,7 @@ async fn dashboard(
     ))
 }
 
-/// Memberi tahu dasbor setiap kali rekapnya dihitung ulang.
+/// Notifies the dashboard every time its summary is recalculated.
 #[utoipa::path(get, path = "/v1/stages/{id}/dashboard/stream", operation_id = "stream_dashboard",
     params(("id" = Uuid, Path)), responses((status = 200, body = String, content_type = "text/event-stream")))]
 async fn stream(
@@ -75,7 +75,7 @@ async fn stream(
 ) -> Result<Sse<impl futures_util::Stream<Item = Result<Event, Infallible>>>, ApiError> {
     member.stage(&state, id, &VIEWERS).await?;
     let start = agora_monitor::computed_at(&state.cx, id).await?;
-    // Ditutup setelah 30 menit; peramban menyambung lagi, dan sesinya diperiksa ulang.
+    // Closed after 30 minutes; the browser reconnects and its session is checked again.
     let updates = futures_util::stream::unfold(
         (state, start, 0),
         move |(state, mut last, mut turn)| async move {
@@ -112,7 +112,7 @@ async fn reinterviews(
     Ok(Json(visible))
 }
 
-/// Memilih acak dokumen setiap petugas untuk diwawancara ulang.
+/// Randomly picks documents of every worker for re-interview.
 #[utoipa::path(post, path = "/v1/stages/{id}/reinterviews", operation_id = "choose_reinterviews",
     params(("id" = Uuid, Path)), request_body = ChooseRepeats, responses((status = 200, body = Count)))]
 async fn choose(
@@ -125,13 +125,14 @@ async fn choose(
     let (stage, reach) = member.stage(&state, id, &REVIEWERS).await?;
     stage.require_running()?;
     if !(1..=20).contains(&body.per_worker) {
-        return Err(Error::Invalid("Pilih 1 sampai 20 dokumen per petugas.".into()).into());
+        return Err(Error::Invalid("Choose 1 to 20 documents per worker.".into()).into());
     }
     let user = agora_iam::get_user(&state.cx.db, actor.org_id, body.to).await?;
-    if !user.active || !user.has_role(Role::Petugas) {
-        return Err(
-            Error::Invalid("Pewawancara ulang harus akun petugas yang aktif.".into()).into(),
-        );
+    if !user.active || !user.has_role(Role::FieldWorker) {
+        return Err(Error::Invalid(
+            "The re-interviewer must be an active field worker account.".into(),
+        )
+        .into());
     }
     let per_worker = body.per_worker as usize;
     let count =
@@ -150,7 +151,7 @@ async fn patterns(
     Ok(Json(agora_quality::patterns(&state.cx, id).await?))
 }
 
-/// Menjadikan semua dokumen yang disetujui final.
+/// Marks every approved document as final.
 #[utoipa::path(post, path = "/v1/stages/{id}/finalize", operation_id = "finalize_stage",
     params(("id" = Uuid, Path)), responses((status = 200, body = Count)))]
 async fn finalize(
@@ -158,12 +159,12 @@ async fn finalize(
     member: Member,
     Path(id): Path<Uuid>,
 ) -> Result<Json<Count>, ApiError> {
-    let (_, reach) = member.stage(&state, id, &[Role::ManajerKegiatan]).await?;
+    let (_, reach) = member.stage(&state, id, &[Role::CampaignManager]).await?;
     if !agora_iam::covers(&reach, "") {
         return Err(ApiError::Forbidden);
     }
     let author = Author {
-        kind: AuthorKind::Pengawas,
+        kind: AuthorKind::Supervisor,
         id: member.0.id,
     };
     let count = agora_response::finalize(&state.cx, id, author).await?;

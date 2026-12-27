@@ -5,8 +5,8 @@ import { COOKIE } from '#lib/server/session.ts';
 
 export const handle: Handle = async ({ event, resolve }) => {
 	const token = event.cookies.get(COOKIE);
-	// Alamat pengunjung dipakai API untuk membatasi percobaan kode.
-	const headers: Record<string, string> = { 'x-agora-pengunjung': event.getClientAddress() };
+	// The API uses the visitor's address to limit code attempts.
+	const headers: Record<string, string> = { 'x-agora-visitor': event.getClientAddress() };
 	if (token) headers.Authorization = `Bearer ${token}`;
 	event.locals.signedIn = !!token;
 	event.locals.api = createApiClient(AGORA_API_URL, token, headers);
@@ -16,8 +16,8 @@ export const handle: Handle = async ({ event, resolve }) => {
 	response.headers.set('Cache-Control', 'no-store');
 	response.headers.set('X-Content-Type-Options', 'nosniff');
 	response.headers.set('X-Frame-Options', 'DENY');
-	// Alamat halaman bisa memuat tautan pribadi, jadi tidak diteruskan ke situs lain. Bukan
-	// `no-referrer`, karena itu mengosongkan Origin dan formulir kita sendiri ikut ditolak.
+	// Page addresses may contain a personal link, so they are not passed on to other sites. Not
+	// `no-referrer`, because that empties Origin and our own forms would be rejected too.
 	response.headers.set('Referrer-Policy', 'same-origin');
 	response.headers.set('X-Robots-Tag', 'noindex');
 	return response;

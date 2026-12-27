@@ -1,4 +1,4 @@
-//! `/v1/auth`: masuk, keluar, akun sendiri. Juga pemeriksa sesi untuk rute lain.
+//! `/v1/auth`: sign in, sign out, own account. Also the session check for other routes.
 
 use std::sync::{Arc, OnceLock};
 
@@ -19,8 +19,8 @@ use crate::{
     error::{ApiError, ErrorBody},
 };
 
-/// Sesi yang sah, termasuk yang masih memakai kata sandi sementara atau belum memasukkan
-/// kode dua faktor. Hanya untuk `/v1/auth`.
+/// A valid session, including one that still uses a temporary password or has not entered its
+/// two-factor code. Only for `/v1/auth`.
 pub struct AnySession {
     pub user: User,
     pub token: String,
@@ -28,20 +28,23 @@ pub struct AnySession {
     needs: Option<Needs>,
 }
 
-/// Satu hal yang harus diselesaikan sebelum akun bisa dipakai.
+/// The one thing that must be completed before the account can be used.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum Needs {
-    Kode,
-    GantiSandi,
-    AktifkanDuaFaktor,
+    #[serde(rename = "kode")]
+    Code,
+    #[serde(rename = "ganti_sandi")]
+    ChangePassword,
+    #[serde(rename = "aktifkan_dua_faktor")]
+    EnableTwoFactor,
 }
 
 impl AnySession {
-    /// Menolak sesi yang kodenya belum diperiksa.
+    /// Rejects sessions whose code has not been checked yet.
     fn verified(self) -> Result<Self, ApiError> {
         match self.needs {
-            Some(Needs::Kode) => Err(ApiError::NeedsCode),
+            Some(Needs::Code) => Err(ApiError::NeedsCode),
             _ => Ok(self),
         }
     }
@@ -68,11 +71,11 @@ impl FromRequestParts<AppState> for AnySession {
             .ok_or(ApiError::Unauthenticated)?;
         tenant::enter(user.org_id);
         let needs = if !verified {
-            Some(Needs::Kode)
+            Some(Needs::Code)
         } else if user.must_change_password {
-            Some(Needs::GantiSandi)
+            Some(Needs::ChangePassword)
         } else if must_enroll {
-            Some(Needs::AktifkanDuaFaktor)
+            Some(Needs::EnableTwoFactor)
         } else {
             None
         };
@@ -88,31 +91,31 @@ impl FromRequestParts<AppState> for AnySession {
     }
 }
 
-/// Pengguna yang sudah memakai kata sandinya sendiri dan berperan admin sistem.
+/// A user who has set their own password and has the system admin role.
 pub struct Admin(pub User);
 
 impl FromRequestParts<AppState> for Admin {
     type Rejection = ApiError;
 
     async fn from_request_parts(parts: &mut Parts, state: &AppState) -> Result<Self, ApiError> {
-        with_role(parts, state, Role::AdminSistem).await.map(Admin)
+        with_role(parts, state, Role::SystemAdmin).await.map(Admin)
     }
 }
 
-/// Pengguna yang boleh menyusun kuesioner.
+/// A user who may design questionnaires.
 pub struct Designer(pub User);
 
 impl FromRequestParts<AppState> for Designer {
     type Rejection = ApiError;
 
     async fn from_request_parts(parts: &mut Parts, state: &AppState) -> Result<Self, ApiError> {
-        with_role(parts, state, Role::PerancangKuesioner)
+        with_role(parts, state, Role::QuestionnaireDesigner)
             .await
             .map(Designer)
     }
 }
 
-/// Pengguna yang sudah memakai kata sandinya sendiri, apa pun perannya.
+/// A user who has set their own password, whatever their role.
 pub struct Member(pub User);
 
 impl FromRequestParts<AppState> for Member {
@@ -121,16 +124,16 @@ impl FromRequestParts<AppState> for Member {
     async fn from_request_parts(parts: &mut Parts, state: &AppState) -> Result<Self, ApiError> {
         let AnySession { user, needs, .. } = AnySession::from_request_parts(parts, state).await?;
         match needs {
-            Some(Needs::Kode) => Err(ApiError::NeedsCode),
-            Some(Needs::GantiSandi) => Err(ApiError::MustChangePassword),
-            Some(Needs::AktifkanDuaFaktor) => Err(ApiError::MustEnroll),
+            Some(Needs::Code) => Err(ApiError::NeedsCode),
+            Some(Needs::ChangePassword) => Err(ApiError::MustChangePassword),
+            Some(Needs::EnableTwoFactor) => Err(ApiError::MustEnroll),
             None => Ok(Member(user)),
         }
     }
 }
 
 impl Member {
-    /// Paling sedikit satu dari peran ini.
+    /// At least one of these roles.
     pub fn need(&self, roles: &[Role]) -> Result<Actor, ApiError> {
         if roles.iter().any(|r| self.0.has_role(*r)) {
             Ok(Actor::from(&self.0))
@@ -139,7 +142,7 @@ impl Member {
         }
     }
 
-    /// Wilayah yang boleh dilihat di satu kegiatan.
+    /// Regions that may be viewed in one campaign.
     pub async fn reach(
         &self,
         state: &AppState,
@@ -151,7 +154,7 @@ impl Member {
         Ok(agora_iam::reach(&state.cx, &self.0, roles, campaign).await?)
     }
 
-    /// Sama, untuk satu tahap.
+    /// Same, for one stage.
     pub async fn stage(
         &self,
         state: &AppState,
@@ -165,7 +168,7 @@ impl Member {
     }
 }
 
-/// Diisi saat sesi dikenali, lalu dibaca pencatat audit.
+/// Set when the session is recognised, then read by the audit logger.
 #[derive(Clone, Default)]
 pub struct Who(pub Arc<OnceLock<Actor>>);
 
@@ -242,7 +245,7 @@ pub async fn me(session: AnySession) -> Json<Me> {
 pub struct Me {
     #[serde(flatten)]
     user: User,
-    /// Autentikasi dua faktor aktif.
+    /// Two-factor authentication is active.
     two_factor: bool,
     needs: Option<Needs>,
 }
@@ -260,7 +263,7 @@ pub struct TwoFactorSetup {
 
 #[derive(Serialize, ToSchema)]
 pub struct RecoveryCodes {
-    /// Hanya tampil sekali.
+    /// Shown only once.
     codes: Vec<String>,
 }
 

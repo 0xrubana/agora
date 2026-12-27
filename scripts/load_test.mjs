@@ -1,9 +1,9 @@
-// Uji beban pengisian mandiri: banyak responden mengisi dan mengirim bersamaan.
+// Load test for self-completion: many respondents fill in and submit at the same time.
 //
-// Perlu API yang memakai basis data kosong khusus uji, dengan satu admin dari `buat-admin`:
-//   API=http://127.0.0.1:8099 EMAIL=... SANDI=... node scripts/beban.mjs [responden] [bersamaan]
+// Needs an API on an empty database made for testing, with one admin from `create-admin`:
+//   API=http://127.0.0.1:8099 EMAIL=... PASSWORD=... node scripts/load_test.mjs [people] [parallel]
 const base = process.env.API;
-if (!base) throw new Error('Isi API, EMAIL, dan SANDI. Jangan arahkan ke basis data yang dipakai.');
+if (!base) throw new Error('Set API, EMAIL, and PASSWORD. Do not point this at a database that is in use.');
 const people = Number(process.argv[2] ?? 500);
 const parallel = Number(process.argv[3] ?? 100);
 const BATCHES = 10;
@@ -20,7 +20,7 @@ async function call(method, path, token, body, headers = {}) {
 	return text ? JSON.parse(text) : null;
 }
 
-const { EMAIL: email, SANDI: password } = process.env;
+const { EMAIL: email, PASSWORD: password } = process.env;
 const next = 'sandi uji beban yang panjang';
 let { token } = await call('POST', '/v1/auth/login', '', { email, password });
 const me = await call('GET', '/v1/auth/me', token);
@@ -44,36 +44,36 @@ await call('PUT', `${path}/status`, token, { status: 'berjalan' });
 await call('POST', `/v1/stages/${stage}/invitations`, token, { expires_at: '2099-01-01T00:00:00Z' });
 const invitations = await call('GET', `/v1/stages/${stage}/invitations`, token);
 
-const times = { masuk: [], simpan: [], kirim: [] };
+const times = { enter: [], save: [], submit: [] };
 async function timed(kind, work) {
 	const start = performance.now();
 	const result = await work();
 	times[kind].push(performance.now() - start);
 	return result;
 }
-const answer = (variabel, isi) => ({
+const answer = (variable, value) => ({
 	id: crypto.randomUUID(),
-	waktu: new Date().toISOString(),
-	perubahan: { jenis: 'jawab', roster: null, baris: null, variabel, jawaban: { isi } }
+	when: new Date().toISOString(),
+	change: { kind: 'jawab', roster: null, row: null, variable, answer: { value } }
 });
 
 let failures = 0;
 async function respondent(invitation, index) {
-	const session = await timed('masuk', () => call('POST', '/cawi/v1/enter', '', { token: invitation.token }, { 'x-agora-pengunjung': `uji-${index}` }));
+	const session = await timed('enter', () => call('POST', '/cawi/v1/enter', '', { token: invitation.token }, { 'x-agora-visitor': `uji-${index}` }));
 	for (let batch = 0; batch < BATCHES; batch++) {
-		const peristiwa = Array.from({ length: EVENTS }, (_, i) =>
+		const events = Array.from({ length: EVENTS }, (_, i) =>
 			i % 3 === 0 ? answer('v_nama', `Nama ${index}`) : i % 3 === 1 ? answer('v_umur', 20 + batch) : answer('v_bekerja', 1)
 		);
-		await timed('simpan', () => call('POST', '/cawi/v1/events', session.token, { peristiwa }));
+		await timed('save', () => call('POST', '/cawi/v1/events', session.token, { events }));
 	}
-	await timed('kirim', () => call('POST', '/cawi/v1/submit', session.token));
+	await timed('submit', () => call('POST', '/cawi/v1/submit', session.token));
 }
 
 const start = performance.now();
 let position = 0;
 await Promise.all(
 	Array.from({ length: parallel }, async (_, worker) => {
-		// Disebar 10 ms, karena Windows menolak lebih dari sekitar 200 koneksi baru sekaligus.
+		// Spread out by 10 ms, because Windows refuses more than about 200 new connections at once.
 		await new Promise((done) => setTimeout(done, worker * 10));
 		while (position < invitations.length) {
 			const index = position++;
@@ -84,14 +84,14 @@ await Promise.all(
 	})
 );
 const seconds = (performance.now() - start) / 1000;
-const events = times.simpan.length * EVENTS;
-console.log(`${people} responden, ${parallel} bersamaan, ${seconds.toFixed(1)} detik, ${failures} gagal`);
-console.log(`${Math.round(events / seconds)} peristiwa/detik, ${(times.kirim.length / seconds).toFixed(1)} dokumen/detik`);
+const events = times.save.length * EVENTS;
+console.log(`${people} respondents, ${parallel} at once, ${seconds.toFixed(1)} seconds, ${failures} failed`);
+console.log(`${Math.round(events / seconds)} events/second, ${(times.submit.length / seconds).toFixed(1)} documents/second`);
 for (const [kind, list] of Object.entries(times)) {
 	list.sort((a, b) => a - b);
 	const at = (q) => Math.round(list[Math.floor((list.length - 1) * q)] ?? 0);
 	console.log(`${kind}: median ${at(0.5)} ms, p95 ${at(0.95)} ms, p99 ${at(0.99)} ms`);
 }
 const page = await call('GET', `/v1/stages/${stage}/responses?status=terkirim`, token);
-console.log(`tersimpan sebagai terkirim: ${page.total}`);
+console.log(`stored as submitted: ${page.total}`);
 if (failures || page.total !== people) process.exitCode = 1;

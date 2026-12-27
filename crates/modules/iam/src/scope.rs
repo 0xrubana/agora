@@ -1,4 +1,4 @@
-//! Cakupan peran: kegiatan dan wilayah mana yang boleh dilihat seseorang.
+//! Role scopes: which campaigns and regions someone may view.
 
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
@@ -12,9 +12,9 @@ use crate::{
 #[derive(Clone, Debug, Serialize, Deserialize, ToSchema)]
 pub struct Scope {
     pub role: Role,
-    /// Kosong berarti semua kegiatan.
+    /// Empty means every campaign.
     pub campaign_id: Option<Uuid>,
-    /// Awalan kode wilayah; kosong berarti semua wilayah.
+    /// Region code prefix; empty means every region.
     #[serde(default)]
     pub region_code: String,
 }
@@ -41,7 +41,7 @@ pub async fn list_scopes(cx: &Cx, org_id: Uuid, user_id: Uuid) -> Result<Vec<Sco
 
 pub async fn set_scopes(cx: &Cx, org_id: Uuid, user_id: Uuid, scopes: Vec<Scope>) -> Result<()> {
     if scopes.len() > 500 {
-        return invalid("Maksimal 500 cakupan per pengguna.");
+        return invalid("At most 500 scopes per user.");
     }
     let mut tx = cx.db.begin().await?;
     sqlx::query_scalar!(
@@ -51,7 +51,7 @@ pub async fn set_scopes(cx: &Cx, org_id: Uuid, user_id: Uuid, scopes: Vec<Scope>
     )
     .fetch_optional(&mut *tx)
     .await?
-    .ok_or(Error::NotFound("Pengguna"))?;
+    .ok_or(Error::NotFound("The user"))?;
     sqlx::query!("DELETE FROM iam.scope WHERE user_id = $1", user_id)
         .execute(&mut *tx)
         .await?;
@@ -70,8 +70,8 @@ pub async fn set_scopes(cx: &Cx, org_id: Uuid, user_id: Uuid, scopes: Vec<Scope>
     Ok(tx.commit().await?)
 }
 
-/// Awalan kode wilayah yang boleh dilihat di satu kegiatan, gabungan dari `roles` yang
-/// dimiliki pengguna. Awalan kosong berarti semua wilayah. Galat bila tidak ada satu pun.
+/// Region code prefixes that may be viewed in one campaign, combined over the user's `roles`. An
+/// empty prefix means every region. Fails when there are none at all.
 pub async fn reach(cx: &Cx, user: &User, roles: &[Role], campaign: Uuid) -> Result<Vec<String>> {
     if user.is_superadmin() {
         return Ok(vec![String::new()]);
@@ -94,7 +94,7 @@ pub async fn reach(cx: &Cx, user: &User, roles: &[Role], campaign: Uuid) -> Resu
     Ok(prefixes)
 }
 
-/// Kegiatan yang boleh dilihat; `None` berarti semua.
+/// Campaigns that may be viewed; `None` means all.
 pub async fn visible_campaigns(cx: &Cx, user: &User, roles: &[Role]) -> Result<Option<Vec<Uuid>>> {
     if user.is_superadmin() {
         return Ok(None);
@@ -111,7 +111,7 @@ pub async fn visible_campaigns(cx: &Cx, user: &User, roles: &[Role]) -> Result<O
     Ok(Some(ids))
 }
 
-/// Apakah kode wilayah berada dalam salah satu awalan.
+/// Whether a region code falls under one of the prefixes.
 pub fn covers(prefixes: &[String], region: &str) -> bool {
     prefixes.iter().any(|p| region.starts_with(p.as_str()))
 }

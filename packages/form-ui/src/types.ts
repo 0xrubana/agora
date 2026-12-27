@@ -1,18 +1,18 @@
-// Bentuk JSON dari crates/agora-form. Ubah bersama model.rs, eval.rs, dan view.rs.
+// JSON shapes from crates/agora-form. Change together with model.rs, eval.rs, and view.rs.
 
-export type Teks = Record<string, string>;
-export type Tingkat = 'galat' | 'peringatan' | 'info';
+export type Text = Record<string, string>;
+export type Level = 'galat' | 'peringatan' | 'info';
 export type Mode = 'wawancara' | 'mandiri';
 
-export type Masalah = { tingkat: Tingkat; pesan: string; baris: number; dari: number; sampai: number };
-export type HasilUji = { nama: string; lulus: boolean; masalah: string[] };
+export type Problem = { level: Level; message: string; line: number; from: number; to: number };
+export type ScenarioResult = { name: string; passed: boolean; problems: string[] };
 
-export type Variabel = {
+export type Variable = {
 	id: string;
-	kode: string;
-	label: Teks;
+	code: string;
+	label: Text;
 	roster?: string;
-	tipe:
+	data_type:
 		| 'teks'
 		| 'bulat'
 		| 'desimal'
@@ -25,110 +25,110 @@ export type Variabel = {
 		| 'audio'
 		| 'tanda_tangan'
 		| 'berkas';
-	daftar_kode?: string;
-	satuan?: string;
-	status_khusus?: string[];
-	kerahasiaan: 'umum' | 'terbatas' | 'rahasia';
-	konsep?: Teks;
-	rumus?: string;
+	code_list?: string;
+	unit?: string;
+	special_statuses?: string[];
+	confidentiality: 'umum' | 'terbatas' | 'rahasia';
+	concept?: Text;
+	formula?: string;
 };
 
 export type Model = {
-	kode: string;
-	versi: number;
-	bahasa: string;
-	judul: Teks;
-	daftar_kode: { kode: string; pilihan: { kode: number; label: Teks }[] }[];
-	status: { kode: string; label: Teks }[];
-	roster: { id: string; kode: string; label: Teks; label_baris: string; konsep?: Teks }[];
-	variabel: Variabel[];
-	blok: { id: string; kode: string; judul: Teks; roster?: string; cara?: 'daftar_baris' | 'tiap_baris' }[];
+	code: string;
+	version: number;
+	language: string;
+	title: Text;
+	code_lists: { code: string; options: { code: number; label: Text }[] }[];
+	status: { code: string; label: Text }[];
+	roster: { id: string; code: string; label: Text; row_label: string; concept?: Text }[];
+	variables: Variable[];
+	blocks: { id: string; code: string; title: Text; roster?: string; block_mode?: 'daftar_baris' | 'tiap_baris' }[];
 };
 
-export type Laporan = { masalah: Masalah[]; uji: HasilUji[]; siap_terbit: boolean; model: Model | null };
+export type Report = { problems: Problem[]; scenarios: ScenarioResult[]; publishable: boolean; model: Model | null };
 
-export type Jawaban = { isi: unknown } | { status: string };
-export type Nilai = Record<string, Jawaban>;
-export type Isian = {
-	nilai: Nilai;
-	baris: Record<string, { kunci: string; nilai: Nilai }[]>;
-	alasan: Record<string, string>;
+export type Answer = { value: unknown } | { status: string };
+export type Value = Record<string, Answer>;
+export type Answers = {
+	values: Value;
+	rows: Record<string, { key: string; values: Value }[]>;
+	reasons: Record<string, string>;
 };
 
-/** Satu perubahan pada isian; dikirim ke server sebagai peristiwa. */
-export type Perubahan =
-	| { jenis: 'jawab'; roster: string | null; baris: string | null; variabel: string; jawaban: Jawaban | null }
-	| { jenis: 'tambah_baris'; roster: string; baris: string }
-	| { jenis: 'hapus_baris'; roster: string; baris: string }
-	| { jenis: 'alasan'; kunci: string; teks: string };
+/** One change to the answers; sent to the server as an event. */
+export type Change =
+	| { kind: 'jawab'; roster: string | null; row: string | null; variable: string; answer: Answer | null }
+	| { kind: 'tambah_baris'; roster: string; row: string }
+	| { kind: 'hapus_baris'; roster: string; row: string }
+	| { kind: 'alasan'; key: string; text: string };
 
-/** Tempat menyimpan foto dan berkas. `save` mengembalikan pesan galat, atau null. */
+/** Where photos and files are stored. `save` returns an error message, or null. */
 export type MediaStore = { save: (id: string, file: Blob) => Promise<string | null>; url: (id: string) => string };
 
-export type Posisi = { mode: Mode; blok: number; baris: string | null };
+export type Position = { mode: Mode; block: number; row: string | null };
 
-export type Pesan = {
-	kunci: string;
+export type Message = {
+	key: string;
 	rule: string;
-	tingkat: Tingkat;
-	waktu: 'mengisi' | 'kirim';
-	teks: string;
-	pada: string;
-	baris: string | null;
-	label_baris: string | null;
-	blok: number | null;
-	minta_alasan: boolean;
+	level: Level;
+	when: 'mengisi' | 'kirim';
+	text: string;
+	anchor: string;
+	row: string | null;
+	row_label: string | null;
+	block: number | null;
+	ask_reason: boolean;
 };
 
-export type PertanyaanTampil = {
+export type VisibleQuestion = {
 	id: string;
-	teks: string;
-	wajib: boolean;
-	opsi?: { kunci: string; label: string }[];
+	text: string;
+	required: boolean;
+	options?: { key: string; label: string }[];
 };
 
-export type Tampilan = {
-	blok: { kurang: number; terjawab: number; galat: number }[];
-	aktif: {
-		blok: number;
-		baris: { kunci: string; label: string; kurang: number; galat: number }[];
-		kunci: string | null;
-		pertanyaan: PertanyaanTampil[];
+export type View = {
+	blocks: { missing: number; answered: number; errors: number }[];
+	active: {
+		block: number;
+		rows: { key: string; label: string; missing: number; errors: number }[];
+		key: string | null;
+		questions: VisibleQuestion[];
 	} | null;
-	pesan: Pesan[];
-	hitungan: { id: string; nilai: string | null }[];
-	terjawab: number;
-	kurang: number;
-	bisa_kirim: boolean;
+	messages: Message[];
+	computed: { id: string; value: string | null }[];
+	answered: number;
+	missing: number;
+	can_submit: boolean;
 };
 
-// Bentuk kanonik lengkap, untuk perancang kuesioner. Rumus ditulis sebagai teks.
+// The full canonical form, for the questionnaire designer. Formulas are written as text.
 
-export type VariabelLengkap = Omit<Variabel, 'kerahasiaan'> & {
-	kerahasiaan: Variabel['kerahasiaan'] | null;
-	ke?: string;
-	saring?: string;
-	kecuali_diri?: boolean;
+export type FullVariable = Omit<Variable, 'confidentiality'> & {
+	confidentiality: Variable['confidentiality'] | null;
+	to_roster?: string;
+	filter?: string;
+	exclude_self?: boolean;
 };
-export type Pertanyaan = { variabel: string; teks: { wawancara: Teks; mandiri?: Teks }; wajib: boolean; tampil_bila?: string };
-export type BlokLengkap = Model['blok'][number] & { pertanyaan: Pertanyaan[] };
+export type Question = { variable: string; text: { interview: Text; self_completion?: Text }; required: boolean; visible_if?: string };
+export type FullBlock = Model['blocks'][number] & { questions: Question[] };
 export type Rule = {
-	kode: string;
-	nama?: string;
+	code: string;
+	name?: string;
 	roster?: string;
-	tingkat: Tingkat;
-	waktu: 'mengisi' | 'kirim' | 'server';
-	bila: string;
-	pada: string;
-	minta_alasan: boolean;
-	pesan: Teks;
+	level: Level;
+	when: 'mengisi' | 'kirim' | 'server';
+	condition: string;
+	anchor: string;
+	ask_reason: boolean;
+	message: Text;
 };
-export type BarisUji = { roster: string; urutan: number };
-export type NilaiUji = { angka: number } | { teks: string } | { ganda: number[] } | { status: string } | { baris: BarisUji };
-export type Harap = { baris?: BarisUji } & (
-	| { rule: { kode: string; muncul: boolean } }
-	| { pertanyaan: { variabel: string; tampil: boolean } }
-	| { nilai: { variabel: string; sama: NilaiUji | null } }
+export type ScenarioRow = { roster: string; index: number };
+export type ScenarioValue = { number: number } | { text: string } | { multi: number[] } | { status: string } | { row: ScenarioRow };
+export type Expectation = { row?: ScenarioRow } & (
+	| { rule: { code: string; triggered: boolean } }
+	| { question: { variable: string; visible: boolean } }
+	| { value: { variable: string; equals: ScenarioValue | null } }
 );
-export type Uji = { nama: string; isi: { baris?: BarisUji; nilai: [string, NilaiUji][] }[]; harap: Harap[] };
-export type ModelLengkap = Omit<Model, 'variabel' | 'blok'> & { variabel: VariabelLengkap[]; blok: BlokLengkap[]; rule: Rule[]; uji: Uji[] };
+export type Scenario = { name: string; fills: { row?: ScenarioRow; values: [string, ScenarioValue][] }[]; expect: Expectation[] };
+export type FullModel = Omit<Model, 'variables' | 'blocks'> & { variables: FullVariable[]; blocks: FullBlock[]; rules: Rule[]; scenarios: Scenario[] };

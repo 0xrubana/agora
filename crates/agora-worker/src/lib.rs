@@ -1,6 +1,6 @@
-//! Pekerjaan latar: surel, ekspor, rekap dasbor, dan pola isian.
+//! Background jobs: email, export, dashboard summaries, and answer patterns.
 //!
-//! Beberapa salinan boleh berjalan bersamaan; antreannya dikunci di PostgreSQL.
+//! Several copies may run at once; the queues are locked in PostgreSQL.
 
 use std::future::Future;
 use std::time::Duration;
@@ -8,7 +8,7 @@ use std::time::Duration;
 use agora_iam::{Cx, Error, tenant};
 use agora_notify::Mailer;
 
-/// Mengulang `job` selamanya. Galat dicatat, lalu dicoba lagi pada giliran berikutnya.
+/// Repeats `job` forever. Errors are logged, then retried on the next turn.
 async fn every<F: Future<Output = Result<bool, Error>>>(
     name: &str,
     pause: Duration,
@@ -16,7 +16,7 @@ async fn every<F: Future<Output = Result<bool, Error>>>(
 ) {
     loop {
         match job().await {
-            Ok(true) => continue, // masih ada antrean
+            Ok(true) => continue, // more in the queue
             Ok(false) => {}
             Err(e) => eprintln!("agora-worker: {name}: {e}"),
         }
@@ -38,7 +38,7 @@ pub async fn run(cx: Cx, mailer: Option<Mailer>) {
         }
         Ok(false)
     });
-    let pattern = every("pola isian", Duration::from_secs(1800), async || {
+    let pattern = every("answer patterns", Duration::from_secs(1800), async || {
         for stage in agora_campaign::running_stages(&cx).await? {
             agora_quality::update_patterns(&cx, stage.id).await?;
         }
@@ -47,17 +47,17 @@ pub async fn run(cx: Cx, mailer: Option<Mailer>) {
     tenant::system(async { tokio::join!(mail, export, summary, pattern) }).await;
 }
 
-/// Apakah pengiriman surel sudah disiapkan di server ini.
+/// Whether email delivery is configured on this server.
 pub fn mail_configured() -> bool {
     std::env::var_os("AGORA_SMTP_URL").is_some()
 }
 
-/// Pengirim surel dari `AGORA_SMTP_URL` dan `AGORA_EMAIL_FROM`; `None` bila belum diatur.
+/// Mail transport from `AGORA_SMTP_URL` and `AGORA_EMAIL_FROM`; `None` when not configured.
 pub fn mailer_from_env() -> Result<Option<Mailer>, Error> {
     let Ok(url) = std::env::var("AGORA_SMTP_URL") else {
         return Ok(None);
     };
     let from = std::env::var("AGORA_EMAIL_FROM")
-        .map_err(|_| Error::Internal("AGORA_EMAIL_FROM belum diatur".into()))?;
+        .map_err(|_| Error::Internal("AGORA_EMAIL_FROM is not set".into()))?;
     Mailer::new(&url, &from).map(Some)
 }

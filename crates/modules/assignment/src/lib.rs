@@ -1,6 +1,6 @@
-//! M08 Penugasan: pembagian blok dan unit ke petugas, pengalihan.
+//! M08 Assignment: distributing blocks and units to workers, and transfers.
 //!
-//! Modul lain hanya boleh memanggil antarmuka publik crate ini, bukan tabelnya.
+//! Other modules may only call this crate's public interface, never its tables.
 
 use std::collections::{BTreeMap, HashMap};
 
@@ -27,7 +27,7 @@ pub struct Load {
 #[derive(Debug, Serialize, ToSchema)]
 pub struct AssignmentStatus {
     pub workers: Vec<Load>,
-    /// Sasaran yang belum dipegang siapa pun.
+    /// Targets nobody holds yet.
     pub unassigned: usize,
     pub total: usize,
 }
@@ -40,16 +40,16 @@ pub struct BlockAssignment {
     pub deadline: Option<Date>,
 }
 
-/// Petugas yang diterima dan sudah punya akun.
+/// Accepted workers who already have an account.
 async fn crew(cx: &Cx, campaign: Uuid) -> Result<Vec<(Uuid, Staff)>> {
     let staff = agora_workforce::staff(cx, campaign).await?;
     let ready = staff
         .into_iter()
-        .filter(|s| s.role == StaffRole::Petugas && s.status == EngagementStatus::Diterima);
+        .filter(|s| s.role == StaffRole::FieldWorker && s.status == EngagementStatus::Accepted);
     Ok(ready.filter_map(|s| Some((s.user_id?, s))).collect())
 }
 
-/// Unit yang sudah ada pengisinya.
+/// Units that already have someone filling them in.
 async fn holders(
     cx: &Cx,
     stage: &StageInfo,
@@ -135,7 +135,7 @@ async fn record(
     Ok(tx.commit().await?)
 }
 
-/// Memberikan unit ke satu petugas. Dokumen yang sudah terkirim tidak ikut berpindah.
+/// Gives units to one worker. Documents already submitted do not move.
 pub async fn assign_units(
     cx: &Cx,
     actor: Actor,
@@ -149,9 +149,11 @@ pub async fn assign_units(
         .iter()
         .any(|(user, _)| *user == to)
     {
-        return conflict("Petugas ini belum diterima di kegiatan ini atau belum punya akun.");
+        return conflict(
+            "This worker has not been accepted in this campaign or has no account yet.",
+        );
     }
-    let docs = agora_response::ensure(cx, stage, units, Channel::Petugas).await?;
+    let docs = agora_response::ensure(cx, stage, units, Channel::FieldWorker).await?;
     let moved = agora_response::hand_over(cx, &docs, to).await?;
     let items: Vec<_> = docs
         .into_iter()
@@ -163,7 +165,7 @@ pub async fn assign_units(
     Ok(moved.len() as u64)
 }
 
-/// CSV: unit, petugas (keduanya kode).
+/// CSV: unit, petugas (both are codes).
 pub async fn assign_csv(
     cx: &Cx,
     actor: Actor,
@@ -186,12 +188,12 @@ pub async fn assign_csv(
             (Some(unit), Some(user)) => plan.entry(*user).or_default().push((*unit).clone()),
             (None, _) => errors.push(
                 row.number,
-                format!("unit {} bukan sasaran tahap ini", row.get("unit")),
+                format!("unit {} is not a target of this stage", row.get("unit")),
             ),
             (_, None) => errors.push(
                 row.number,
                 format!(
-                    "petugas {} belum diterima atau belum punya akun",
+                    "worker {} has not been accepted or has no account yet",
                     row.get("petugas")
                 ),
             ),
@@ -205,21 +207,21 @@ pub async fn assign_csv(
     Ok(moved)
 }
 
-/// Satu blok beserta beban dan titik tengahnya.
+/// One block with its workload and centre point.
 struct Lot {
     load: f64,
     center: Option<(f64, f64)>,
 }
 
-/// Membagi blok utuh berdasarkan beban dan jarak. Mengembalikan indeks petugas per blok.
+/// Distributes whole blocks by workload and distance. Returns the worker index per block.
 ///
-/// Setiap blok, urut kode, diberikan ke petugas dengan biaya terkecil: beban relatif terhadap
-/// rata-rata, ditambah jarak ke blok-blok yang sudah dipegangnya.
+/// Each block, ordered by code, goes to the worker with the lowest cost: workload relative to the
+/// average, plus the distance to the blocks they already hold.
 fn share(lots: &[Lot], start: &[f64]) -> Vec<usize> {
     let total: f64 = lots.iter().map(|l| l.load).sum::<f64>() + start.iter().sum::<f64>();
     let fair = (total / start.len() as f64).max(1.0);
     let centers: Vec<(f64, f64)> = lots.iter().filter_map(|l| l.center).collect();
-    // Jarak dinormalkan dengan bentang wilayahnya, sehingga setara dengan beban.
+    // Distances are normalised by the extent of the area, so they are comparable to workload.
     let span = centers
         .first()
         .map(|first| {
@@ -243,7 +245,7 @@ fn share(lots: &[Lot], start: &[f64]) -> Vec<usize> {
                 distances.fold(f64::INFINITY, f64::min)
             });
             let near = if near.is_finite() { near } else { 0.0 };
-            // Beban di atas rata-rata dihukum lebih keras daripada jarak.
+            // Workload above the average is penalised harder than distance.
             let load = (loads[w] + lot.load) / fair;
             load + (load - 1.0).max(0.0) * 4.0 + near * 0.5
         };
@@ -257,7 +259,7 @@ fn share(lots: &[Lot], start: &[f64]) -> Vec<usize> {
     result
 }
 
-/// Membagi semua unit yang belum dipegang. Satu blok selalu ke satu petugas.
+/// Distributes every unit nobody holds. A block always goes to a single worker.
 pub async fn assign_auto(
     cx: &Cx,
     actor: Actor,
@@ -267,7 +269,7 @@ pub async fn assign_auto(
 ) -> Result<u64> {
     let crew = crew(cx, stage.campaign_id).await?;
     if crew.is_empty() {
-        return conflict("Belum ada petugas yang diterima dan punya akun.");
+        return conflict("No accepted worker has an account yet.");
     }
     let held = holders(cx, stage, units).await?;
     let mut blocks: BTreeMap<&str, Vec<UnitRef>> = BTreeMap::new();
@@ -314,7 +316,7 @@ pub async fn assign_auto(
     Ok(moved)
 }
 
-/// Mengalihkan semua tugas terbuka, misalnya karena petugas berhenti.
+/// Transfers all open tasks, for example because a worker quit.
 pub async fn transfer(
     cx: &Cx,
     actor: Actor,
@@ -323,14 +325,14 @@ pub async fn transfer(
     to: Uuid,
     reason: &str,
 ) -> Result<u64> {
-    let reason = line(reason, "Alasan pengalihan", 500)?;
+    let reason = line(reason, "Transfer reason", 500)?;
     if from == to
         || !crew(cx, stage.campaign_id)
             .await?
             .iter()
             .any(|(user, _)| *user == to)
     {
-        return conflict("Pilih petugas lain yang sudah diterima dan punya akun.");
+        return conflict("Choose another worker who has been accepted and has an account.");
     }
     let docs = agora_response::open_held(cx, stage.id, from).await?;
     let ids: Vec<Uuid> = docs.iter().map(|d| d.0).collect();
@@ -359,7 +361,9 @@ pub async fn assign_blocks(
         .iter()
         .any(|(user, _)| *user == to)
     {
-        return conflict("Petugas ini belum diterima di kegiatan ini atau belum punya akun.");
+        return conflict(
+            "This worker has not been accepted in this campaign or has no account yet.",
+        );
     }
     let items: Vec<_> = codes.iter().map(|c| (None, c.clone())).collect();
     record(cx, actor, stage, &items, to, deadline, "").await
@@ -378,7 +382,7 @@ pub async fn blocks_of(cx: &Cx, stage: Uuid, user: Option<Uuid>) -> Result<Vec<B
     .await?)
 }
 
-/// Tahap listing yang bloknya ditugaskan ke pengguna ini.
+/// Listing stages whose blocks are assigned to this user.
 pub async fn block_stages(cx: &Cx, user: Uuid) -> Result<Vec<Uuid>> {
     Ok(sqlx::query_scalar!(
         "SELECT DISTINCT stage_id FROM assignment.assignment WHERE user_id = $1 AND response_id IS NULL",
@@ -404,8 +408,8 @@ mod tests {
     use super::*;
 
     #[test]
-    fn beban_rata_dan_berdekatan() {
-        // Dua gugus blok yang berjauhan, dua petugas.
+    fn workload_is_even_and_nearby() {
+        // Two distant clusters of blocks, two workers.
         let lot = |lat: f64| Lot {
             load: 10.0,
             center: Some((lat, 106.8)),
@@ -423,7 +427,7 @@ mod tests {
         assert_eq!(shares[0], shares[4]);
         assert_eq!(shares[1], shares[3]);
         assert_ne!(shares[0], shares[1]);
-        // Yang sudah penuh tidak ditambahi lagi.
+        // Workers who are already full get nothing more.
         assert!(share(&lots, &[60.0, 0.0]).iter().all(|w| *w == 1));
     }
 }

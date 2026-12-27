@@ -1,6 +1,6 @@
 [package]
 name = "agora-response"
-description = "M09 Pendataan: dokumen isian, riwayat peristiwa, status, media"
+description = "M09 Enumeration: response documents, event history, status, media"
 version.workspace = true
 edition.workspace = true
 publish.workspace = true

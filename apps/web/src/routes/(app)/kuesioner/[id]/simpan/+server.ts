@@ -1,7 +1,7 @@
 import { json } from '@sveltejs/kit';
 import { messageOf } from '#lib/server/api.ts';
 
-// Dipanggil editor setiap kali berhenti mengetik. Isinya diperiksa oleh API.
+// Called by the editor every time typing pauses. The API checks the contents.
 export const PUT = async ({ request, locals, params }) => {
 	const { number, source, revision } = await request.json();
 	const result = await locals.api.PUT('/v1/forms/{id}/versions/{number}', {

@@ -1,8 +1,8 @@
 import type { Schemas } from '@agora/api-client';
 import { fail, redirect, type Cookies } from '@sveltejs/kit';
 
-export const COOKIE = 'agora_responden';
-const FRESH = 'agora_kode_baru';
+export const COOKIE = 'agora_respondent';
+const FRESH = 'agora_new_code';
 const options = { path: '/', httpOnly: true, sameSite: 'lax' } as const;
 
 type Result = { data?: Schemas['Entered']; error?: unknown; response: Response };
@@ -11,19 +11,19 @@ export type Step = { step?: 'kode_pribadi'; error?: string };
 export function messageOf(result: { error?: unknown }): string {
 	const body = result.error;
 	if (body && typeof body === 'object' && 'message' in body && typeof body.message === 'string') return body.message;
-	return 'Halaman ini sedang tidak bisa diproses. Coba lagi sebentar.';
+	return 'This page cannot be processed right now. Try again shortly.';
 }
 
-/** Melanjutkan menurut jawaban API: mulai mengisi, atau meminta kode pribadi. */
+/** Continues according to the API's reply: start filling in, or ask for the personal code. */
 export function proceed(cookies: Cookies, secure: boolean, result: Result) {
 	const data = result.data;
 	if (!data) return fail<Step>(result.response.status, { error: messageOf(result) });
-	if (data.langkah === 'kode_pribadi') return { step: 'kode_pribadi' } satisfies Step;
-	if (data.langkah === 'data_diri') return fail<Step>(409, { error: 'Buka tautan ini dari awal.' });
+	if (data.step === 'kode_pribadi') return { step: 'kode_pribadi' } satisfies Step;
+	if (data.step === 'data_diri') return fail<Step>(409, { error: 'Open this link from the start.' });
 	cookies.set(COOKIE, data.token, { ...options, secure, expires: new Date(data.expires_at) });
-	if (data.kode_pribadi) {
-		// Ditampilkan sekali di halaman berikutnya, lalu dihapus.
-		cookies.set(FRESH, data.kode_pribadi, { ...options, secure, maxAge: 600 });
+	if (data.personal_code) {
+		// Shown once on the next page, then removed.
+		cookies.set(FRESH, data.personal_code, { ...options, secure, maxAge: 600 });
 		redirect(303, '/kode-pribadi');
 	}
 	redirect(303, '/isi');

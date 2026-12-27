@@ -1,75 +1,75 @@
-//! Pembungkus agora-form untuk browser. Semua data lewat sebagai JSON; tipenya ada di
+//! Browser wrapper around agora-form. All data crosses as JSON; its types are in
 //! `packages/form-ui/src/types.ts`.
 
-use agora_form::{Form, HasilUji, Kuesioner, Masalah};
+use agora_form::{Form, Problem, Questionnaire, ScenarioResult};
 use serde::Serialize;
 use wasm_bindgen::prelude::*;
 
 #[wasm_bindgen]
-pub struct Mesin {
+pub struct Engine {
     form: Option<Form>,
-    laporan: String,
+    report: String,
 }
 
 #[derive(Serialize)]
-struct Laporan<'a> {
-    masalah: &'a [Masalah],
-    uji: &'a [HasilUji],
-    siap_terbit: bool,
-    /// Kosong bila masih ada galat.
-    model: Option<&'a Kuesioner>,
+struct Report<'a> {
+    problems: &'a [Problem],
+    scenarios: &'a [ScenarioResult],
+    publishable: bool,
+    /// Empty while there are still errors.
+    model: Option<&'a Questionnaire>,
 }
 
 #[wasm_bindgen]
-impl Mesin {
-    /// Memeriksa teks kuesioner. `sebelumnya` adalah versi terbit terakhir.
+impl Engine {
+    /// Checks the questionnaire text. `previous` is the last published version.
     #[wasm_bindgen(constructor)]
-    pub fn new(source: &str, sebelumnya: Option<String>) -> Result<Mesin, JsError> {
-        let result = agora_form::periksa(source, sebelumnya.as_deref());
-        let laporan = serde_json::to_string(&Laporan {
-            masalah: &result.masalah,
-            uji: &result.uji,
-            siap_terbit: result.siap_terbit(),
+    pub fn new(source: &str, previous: Option<String>) -> Result<Engine, JsError> {
+        let result = agora_form::check(source, previous.as_deref());
+        let report = serde_json::to_string(&Report {
+            problems: &result.problems,
+            scenarios: &result.scenarios,
+            publishable: result.publishable(),
             model: result.form.as_ref().map(|f| &f.model),
         })?;
-        Ok(Mesin {
+        Ok(Engine {
             form: result.form,
-            laporan,
+            report,
         })
     }
 
-    pub fn laporan(&self) -> String {
-        self.laporan.clone()
+    pub fn report(&self) -> String {
+        self.report.clone()
     }
 
-    /// Keadaan layar untuk satu isian.
-    pub fn tampilkan(&self, isian: &str, posisi: &str) -> Result<String, JsError> {
+    /// Screen state for one response.
+    pub fn view(&self, answers: &str, position: &str) -> Result<String, JsError> {
         let form = self
             .form
             .as_ref()
-            .ok_or_else(|| JsError::new("Kuesioner masih mengandung galat."))?;
-        let isian = serde_json::from_str(isian)?;
-        let posisi = serde_json::from_str(posisi)?;
-        let view = agora_form::tampilkan(form, &isian, &posisi);
+            .ok_or_else(|| JsError::new("The questionnaire still has errors."))?;
+        let answers = serde_json::from_str(answers)?;
+        let position = serde_json::from_str(position)?;
+        let view = agora_form::view(form, &answers, &position);
         Ok(serde_json::to_string(&view)?)
     }
 }
 
-/// Bentuk kanonik sebagai JSON; kosong bila penulisan teksnya masih salah.
+/// Canonical form as JSON; empty while the text still has syntax errors.
 #[wasm_bindgen]
-pub fn urai(source: &str) -> Result<Option<String>, JsError> {
-    let model = agora_form::urai(source);
+pub fn parse(source: &str) -> Result<Option<String>, JsError> {
+    let model = agora_form::parse(source);
     Ok(model.map(|m| serde_json::to_string(&m)).transpose()?)
 }
 
-/// Teks kuesioner dari JSON bentuk kanonik. Galat bila ada rumus yang salah tulis.
+/// Questionnaire text from canonical JSON. Fails if a formula has a syntax error.
 #[wasm_bindgen]
-pub fn tulis(model: &str) -> Result<String, JsError> {
-    let model: Kuesioner = serde_json::from_str(model)?;
-    Ok(agora_form::tulis(&model))
+pub fn print(model: &str) -> Result<String, JsError> {
+    let model: Questionnaire = serde_json::from_str(model)?;
+    Ok(agora_form::print(&model))
 }
 
 #[wasm_bindgen]
-pub fn kode_sah(kode: &str) -> bool {
-    agora_form::kode_sah(kode)
+pub fn is_valid_code(code: &str) -> bool {
+    agora_form::is_valid_code(code)
 }

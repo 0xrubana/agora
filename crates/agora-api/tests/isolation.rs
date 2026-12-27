@@ -1,4 +1,4 @@
-//! Row-Level Security: organisasi lain tidak terlihat walau kuerinya lupa menyaring.
+//! Row-Level Security: other organisations stay invisible even when a query forgets to filter.
 
 mod common;
 
@@ -9,7 +9,7 @@ use sqlx::PgPool;
 use uuid::Uuid;
 
 #[sqlx::test(migrator = "agora_api::MIGRATOR")]
-async fn basis_data_menahan_data_organisasi_lain(db: PgPool) {
+async fn database_blocks_other_organisations(db: PgPool) {
     let s = Survey::new(db.clone()).await;
     let session = s.enter(&s.invite().await[0]).await;
     let token = session["token"].as_str().unwrap();
@@ -49,7 +49,7 @@ async fn basis_data_menahan_data_organisasi_lain(db: PgPool) {
         assert_eq!(seen.await, 0, "{table} untuk organisasi lain");
     }
 
-    // Menulis atas nama organisasi lain juga ditolak.
+    // Writing on behalf of another organisation is rejected too.
     let write = tenant::system(async {
         tenant::enter(other);
         sqlx::query(
@@ -65,9 +65,9 @@ async fn basis_data_menahan_data_organisasi_lain(db: PgPool) {
     app.close().await;
 }
 
-/// Tabel baru wajib punya kebijakan, kecuali yang memang tidak memuat data organisasi.
+/// New tables must have a policy, except those that hold no organisation data.
 #[sqlx::test(migrator = "agora_api::MIGRATOR")]
-async fn semua_tabel_punya_kebijakan(db: PgPool) {
+async fn every_table_has_a_policy(db: PgPool) {
     let open: Vec<String> = sqlx::query_scalar(
         "SELECT c.oid::regclass::text FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
          WHERE c.relkind IN ('r', 'p') AND NOT c.relispartition AND NOT c.relrowsecurity

@@ -1,6 +1,6 @@
 [package]
 name = "agora-export"
-description = "M15 Ekspor: CSV, Parquet, Stata, SPSS, kamus data, anonimisasi"
+description = "M15 Export: CSV, Parquet, Stata, SPSS, data dictionary, anonymisation"
 version.workspace = true
 edition.workspace = true
 publish.workspace = true

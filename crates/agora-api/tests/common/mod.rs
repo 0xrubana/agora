@@ -1,5 +1,5 @@
-//! Klien HTTP untuk uji.
-#![allow(dead_code)] // setiap berkas uji memakai sebagian saja
+//! HTTP client for the tests.
+#![allow(dead_code)] // each test file uses only part of this
 
 use agora_api::{AppState, app};
 use agora_iam::{Cx, Role, Vault, tenant};
@@ -17,7 +17,7 @@ pub const PASSWORD: &str = "sandi baru yang panjang";
 pub struct Client {
     app: Router,
     pub cx: Cx,
-    /// Koneksi pemilik basis data, tidak dibatasi per organisasi.
+    /// Database owner connection, not restricted per organisation.
     pub db: PgPool,
 }
 
@@ -58,7 +58,7 @@ impl Client {
         )
     }
 
-    /// Memastikan berhasil, lalu mengembalikan isinya.
+    /// Asserts success, then returns the body.
     pub async fn ok(&self, method: &str, path: &str, token: &str, body: Value) -> Value {
         let (status, body) = self.call(method, path, token, body).await;
         assert!(status.is_success(), "{method} {path}: {status} {body}");
@@ -76,7 +76,7 @@ impl Client {
         body["token"].as_str().unwrap().to_owned()
     }
 
-    /// Mengganti kata sandi sementara, lalu mengembalikan token yang siap dipakai.
+    /// Replaces the temporary password, then returns a ready-to-use token.
     pub async fn activate(&self, email: &str, temporary: &str) -> String {
         let token = self.token(email, temporary).await;
         let body = json!({ "current": temporary, "new": PASSWORD });
@@ -86,12 +86,12 @@ impl Client {
     }
 
     pub async fn admin(&self, org: &str, email: &str) -> String {
-        let admin = agora_iam::create_admin(&self.db, org, email, "Admin", Role::AdminSistem).await;
+        let admin = agora_iam::create_admin(&self.db, org, email, "Admin", Role::SystemAdmin).await;
         self.activate(email, &admin.unwrap().temporary_password)
             .await
     }
 
-    /// Mengembalikan (id, kata sandi sementara).
+    /// Returns (id, temporary password).
     pub async fn create(&self, admin: &str, email: &str, roles: Value) -> (String, String) {
         let body = json!({ "email": email, "name": "Budi", "roles": roles });
         let (status, body) = self.call("POST", "/v1/users", admin, body).await;
@@ -103,7 +103,7 @@ impl Client {
     }
 }
 
-/// Semua peran, supaya uji alur cukup memakai satu akun.
+/// Every role, so flow tests need only one account.
 pub const ALL_ROLES: [&str; 7] = [
     "admin_sistem",
     "manajer_kegiatan",
@@ -126,7 +126,7 @@ pub const UNITS: &str = "kode;wilayah;nama;alamat;email;lintang;bujur\n\
     RT-2;3171010001;Budi Santoso;Jl. Mawar 2;;;\n\
     RT-3;3172010001;Rudi Hartono;Jl. Melati 3;;;\n";
 
-/// Survei kecil yang sudah berjalan: satu tahap pendataan dan tiga unit.
+/// A small running survey: one enumeration stage and three units.
 pub struct Survey {
     pub c: Client,
     pub token: String,
@@ -198,7 +198,7 @@ impl Survey {
         self.ok("GET", path, Value::Null).await
     }
 
-    /// Petugas yang diterima di kegiatan ini, sudah punya akun. Mengembalikan (id akun, token).
+    /// A worker accepted in this campaign who already has an account. Returns (account id, token).
     pub async fn worker(&self, code: &str, name: &str, region: &str) -> (String, String) {
         let email = format!("{}@contoh.id", code.to_lowercase());
         let body = json!({ "code": code, "name": name, "email": email, "region_code": region, "active": true });
@@ -217,7 +217,7 @@ impl Survey {
         (account["user"]["id"].as_str().unwrap().to_owned(), token)
     }
 
-    /// Mengisi lengkap lalu mengirim.
+    /// Fills in everything, then submits.
     pub async fn fill(&self, token: &str, doc: &str, name: &str, age: i64) {
         let path = format!("/v1/responses/{doc}");
         self.c
@@ -233,7 +233,7 @@ impl Survey {
             .await;
     }
 
-    /// Undangan per kode unit.
+    /// Invitations by unit code.
     pub async fn invite(&self) -> Vec<Value> {
         let path = format!("/v1/stages/{}/invitations", self.stage);
         self.ok(
@@ -249,7 +249,7 @@ impl Survey {
             .clone()
     }
 
-    /// Token sesi responden dari satu undangan.
+    /// Respondent session token for one invitation.
     pub async fn enter(&self, invitation: &Value) -> Value {
         let body = json!({ "token": invitation["token"] });
         self.c.ok("POST", "/cawi/v1/enter", "", body).await
@@ -261,19 +261,19 @@ pub fn merge(into: &mut Value, other: &Value) {
     into.extend(other.as_object().unwrap().clone());
 }
 
-/// Peristiwa jawaban untuk variabel di luar roster.
+/// Answer event for a variable outside any roster.
 pub fn answer(variable: &str, value: Value) -> Value {
     json!({
         "id": uuid::Uuid::now_v7(),
-        "waktu": "2026-12-27T08:00:00Z",
-        "perubahan": { "jenis": "jawab", "roster": null, "baris": null, "variabel": variable,
-                       "jawaban": { "isi": value } }
+        "when": "2026-12-27T08:00:00Z",
+        "change": { "kind": "jawab", "roster": null, "row": null, "variable": variable,
+                       "answer": { "value": value } }
     })
 }
 
-/// Isian lengkap untuk kuesioner kerangka.
+/// A complete response to the starter questionnaire.
 pub fn complete(name: &str, age: i64) -> Value {
-    json!({ "peristiwa": [
+    json!({ "events": [
         answer("v_nama", json!(name)), answer("v_umur", json!(age)), answer("v_bekerja", json!(1))
     ] })
 }

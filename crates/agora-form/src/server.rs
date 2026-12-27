@@ -1,19 +1,19 @@
-//! Bagian yang hanya dipakai server: rule antardokumen dan nilai siap ekspor.
+//! Parts used only by the server: cross-document rules and export-ready values.
 
 use std::collections::HashSet;
 
 use serde_json::Value;
 
 use crate::check::{CExpr, Form, Ty};
-use crate::eval::{Eval, Isian, Jawaban, V, Val};
-use crate::model::Waktu;
-use crate::view::{Pesan, messages};
+use crate::eval::{Answer, Answers, Eval, V, Val};
+use crate::model::RuleTiming;
+use crate::view::{Message, messages};
 
-/// Letak satu jawaban: (ID variabel, kunci baris).
-pub type Letak = (String, Option<String>);
+/// Position of one answer: (variable ID, row key).
+pub type AnswerPlace = (String, Option<String>);
 
-/// ID variabel yang diperiksa dengan `ganda(...)`.
-pub fn variabel_ganda(form: &Form) -> Vec<String> {
+/// IDs of variables checked with `ganda(...)`.
+pub fn duplicate_variables(form: &Form) -> Vec<String> {
     fn walk(e: &CExpr, found: &mut Vec<usize>) {
         match e {
             CExpr::Duplicate(var) => found.push(*var),
@@ -32,56 +32,60 @@ pub fn variabel_ganda(form: &Form) -> Vec<String> {
     }
     found.sort_unstable();
     found.dedup();
-    let id = |var: usize| form.model.variabel[var].id.clone();
+    let id = |var: usize| form.model.variables[var].id.clone();
     found.into_iter().map(id).collect()
 }
 
-/// Rule "di server" yang berbunyi. `ganda` memuat jawaban yang juga ada di dokumen lain.
-pub fn periksa_server(form: &Form, isian: &Isian, ganda: &HashSet<Letak>) -> Vec<Pesan> {
-    let eval = Eval::with_duplicates(form, isian, Some(ganda));
+/// Triggered "di server" rules. `duplicates` holds answers that also exist in other documents.
+pub fn server_messages(
+    form: &Form,
+    answers: &Answers,
+    multi: &HashSet<AnswerPlace>,
+) -> Vec<Message> {
+    let eval = Eval::with_duplicates(form, answers, Some(multi));
     let mut found = messages(&eval, true);
-    found.retain(|m| m.waktu == Waktu::Server);
+    found.retain(|m| m.when == RuleTiming::Server);
     found
 }
 
-/// Nilai satu variabel di satu baris, setelah syarat tampil diterapkan.
+/// Value of one variable in one row, after visibility conditions are applied.
 #[derive(Clone, Debug, PartialEq)]
-pub enum Sel {
-    Kosong,
-    TidakBerlaku,
-    /// Status khusus, misalnya `tidak_tahu`.
+pub enum CellValue {
+    Empty,
+    NotApplicable,
+    /// Special status, for example `tidak_tahu`.
     Status(String),
-    Angka(f64),
-    /// Teks, dan tanggal dalam bentuk `2026-12-31`.
-    Teks(String),
-    Ganda(Vec<i64>),
-    /// Nomor baris roster yang dirujuk, mulai dari 1.
-    Baris(usize),
-    /// Lokasi dan berkas, seperti yang dikirim pengisi.
-    Lain(Value),
+    Number(f64),
+    /// Text, and dates in the form `2026-12-31`.
+    Text(String),
+    Multi(Vec<i64>),
+    /// Number of the referenced roster row, starting at 1.
+    Row(usize),
+    /// Locations and files, as sent by whoever filled them in.
+    Other(Value),
 }
 
-/// Semua nilai, urut seperti `form.model.variabel`, lalu per baris roster.
-pub fn sel(form: &Form, isian: &Isian) -> Vec<Vec<Sel>> {
-    let eval = Eval::new(form, isian);
+/// Every value, in the order of `form.model.variables`, then per roster row.
+pub fn cells(form: &Form, answers: &Answers) -> Vec<Vec<CellValue>> {
+    let eval = Eval::new(form, answers);
     let cell = |var: usize, row: usize| {
         let raw = eval.answer(var, row);
         match &eval.vals[var][row] {
-            Val::Unanswered => Sel::Kosong,
-            Val::NotApplicable => Sel::TidakBerlaku,
+            Val::Unanswered => CellValue::Empty,
+            Val::NotApplicable => CellValue::NotApplicable,
             Val::Unknown => match raw {
-                Some(Jawaban::Status(status)) => Sel::Status(status.clone()),
-                _ => Sel::Kosong,
+                Some(Answer::Status(status)) => CellValue::Status(status.clone()),
+                _ => CellValue::Empty,
             },
             Val::Known(v) => match (v, raw) {
-                (V::Num(n), _) => Sel::Angka(*n),
-                (V::Bool(b), _) => Sel::Angka(f64::from(u8::from(*b))),
-                (V::Text(text), _) => Sel::Teks(text.to_string()),
-                (V::Multi(codes), _) => Sel::Ganda(codes.clone()),
-                (V::Row(row), _) => Sel::Baris(row + 1),
-                (_, Some(Jawaban::Isi(Value::String(text)))) => Sel::Teks(text.clone()),
-                (_, Some(Jawaban::Isi(value))) => Sel::Lain(value.clone()),
-                _ => Sel::Kosong,
+                (V::Num(n), _) => CellValue::Number(*n),
+                (V::Bool(b), _) => CellValue::Number(f64::from(u8::from(*b))),
+                (V::Text(text), _) => CellValue::Text(text.to_string()),
+                (V::Multi(codes), _) => CellValue::Multi(codes.clone()),
+                (V::Row(row), _) => CellValue::Row(row + 1),
+                (_, Some(Answer::Value(Value::String(text)))) => CellValue::Text(text.clone()),
+                (_, Some(Answer::Value(value))) => CellValue::Other(value.clone()),
+                _ => CellValue::Empty,
             },
         }
     };
@@ -93,8 +97,8 @@ pub fn sel(form: &Form, isian: &Isian) -> Vec<Vec<Sel>> {
         .collect()
 }
 
-/// Apakah variabel ini berupa pilihan dengan daftar kode; mengembalikan posisi daftarnya.
-pub fn daftar_kode(form: &Form, var: usize) -> Option<usize> {
+/// Whether this variable is a choice with a code list; returns the position of that list.
+pub fn code_list(form: &Form, var: usize) -> Option<usize> {
     match form.vars[var].ty {
         Ty::Choice(list) | Ty::Multi(list) => Some(list),
         _ => None,

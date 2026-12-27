@@ -3,7 +3,7 @@
 	import { beforeNavigate } from '$app/navigation';
 	import { enhance } from '$app/forms';
 	import type { Schemas } from '@agora/api-client';
-	import { emptyAnswers, Engine, FormFiller, loadEngine, parseForm, writeForm, type Isian, type Laporan, type Mode, type Model, type ModelLengkap, type Uji } from '@agora/form-ui';
+	import { emptyAnswers, Engine, FormFiller, loadEngine, parseForm, writeForm, type Answers, type Report, type Mode, type Model, type FullModel, type Scenario } from '@agora/form-ui';
 	import { scenario } from '#lib/builder.ts';
 	import Builder from './builder/Builder.svelte';
 	import SourceEditor from './SourceEditor.svelte';
@@ -15,7 +15,8 @@
 	}: { detail: Schemas['FormDetail']; version: Schemas['FormVersion']; error?: string } = $props();
 
 	const readonly = $derived(!!version.published_at);
-	// svelte-ignore state_referenced_locally -- induk memasang ulang komponen ini saat versi berganti
+	// svelte-ignore state_referenced_locally -- the parent remounts this component when the version
+	// changes
 	let source = $state(version.source);
 	// svelte-ignore state_referenced_locally
 	let saved = $state(version.source);
@@ -23,36 +24,38 @@
 	let revision = version.revision;
 
 	let tab = $state<'masalah' | 'pratinjau' | 'uji'>('pratinjau');
-	// Versi terbit tidak bisa diubah, jadi dibuka sebagai teks.
+	// A published version cannot be changed, so it is opened as text.
 	// svelte-ignore state_referenced_locally
 	let visual = $state(!version.published_at);
 	let loaded = $state(false);
 	let mode = $state<Mode>('mandiri');
-	let answers = $state<Isian>(emptyAnswers());
-	let report = $state.raw<Laporan>();
-	// Versi terakhir yang tanpa galat, supaya pratinjau tidak hilang saat sedang mengetik.
+	let answers = $state<Answers>(emptyAnswers());
+	let report = $state.raw<Report>();
+	// The last version without errors, so the preview does not disappear while typing.
 	let good = $state.raw<{ engine: Engine; model: Model }>();
-	/** Apakah pratinjau sudah sama dengan teks sekarang. */
+	/** Whether the preview matches the current text. */
 	let current = $state(true);
-	let scenarios = $state.raw<Uji[]>([]);
+	let scenarios = $state.raw<Scenario[]>([]);
+	/** The block being edited; the preview opens it too. */
+	let block = $state(0);
 	let failure = $state('');
 	let editor: SourceEditor | undefined = $state();
 
-	const errors = $derived(report?.masalah.filter((m) => m.tingkat === 'galat').length ?? 0);
-	const failed = $derived(report?.uji.filter((u) => !u.lulus).length ?? 0);
-	const names = $derived((good?.model.variabel ?? []).map((v) => ({ kode: v.kode, label: v.label[good!.model.bahasa] ?? '' })));
+	const errors = $derived(report?.problems.filter((m) => m.level === 'galat').length ?? 0);
+	const failed = $derived(report?.scenarios.filter((u) => !u.passed).length ?? 0);
+	const names = $derived((good?.model.variables ?? []).map((v) => ({ code: v.code, label: v.label[good!.model.language] ?? '' })));
 
-	// ---- memeriksa saat mengetik
+	// ---- checking while typing
 
 	function inspect() {
 		const engine = new Engine(source, version.previous_source);
 		report = engine.report;
 		const parsed = parseForm(source);
-		if (parsed) scenarios = parsed.uji;
-		current = show(engine) || (!!parsed?.uji.length && show(withoutScenarios(parsed)));
+		if (parsed) scenarios = parsed.scenarios;
+		current = show(engine) || (!!parsed?.scenarios.length && show(withoutScenarios(parsed)));
 	}
 
-	/** Memakai mesin ini untuk pratinjau bila kuesionernya tanpa galat. */
+	/** Uses this engine for the preview when the questionnaire has no errors. */
 	function show(engine: Engine | undefined): boolean {
 		if (!engine?.report.model) {
 			engine?.free();
@@ -64,10 +67,10 @@
 		return true;
 	}
 
-	/** Skenario uji yang salah tidak perlu menahan pratinjau. */
-	function withoutScenarios(model: ModelLengkap): Engine | undefined {
+	/** A broken test scenario does not need to hold back the preview. */
+	function withoutScenarios(model: FullModel): Engine | undefined {
 		try {
-			return new Engine(writeForm({ ...model, uji: [] }), version.previous_source);
+			return new Engine(writeForm({ ...model, scenarios: [] }), version.previous_source);
 		} catch {
 			return undefined;
 		}
@@ -75,10 +78,10 @@
 
 	function removeScenario(index: number) {
 		const model = parseForm(source);
-		const name = model?.uji[index]?.nama;
+		const name = model?.scenarios[index]?.name;
 		if (!model || !confirm(`Hapus skenario uji "${name}"?`)) return;
 		if (source.includes('#') && !confirm('Komentar di teks kuesioner akan hilang. Lanjutkan?')) return;
-		model.uji.splice(index, 1);
+		model.scenarios.splice(index, 1);
 		changed(writeForm(model));
 		rewritten++;
 	}
@@ -93,7 +96,7 @@
 				ready = loaded = true;
 				inspect();
 			},
-			() => (failure = 'Mesin kuesioner tidak bisa dimuat. Muat ulang halaman.')
+			() => (failure = 'The questionnaire engine cannot be loaded. Reload the page.')
 		);
 		return () => {
 			clearTimeout(checking);
@@ -101,7 +104,7 @@
 		};
 	});
 
-	async function goTo(m: Laporan['masalah'][number]) {
+	async function goTo(m: Report['problems'][number]) {
 		visual = false;
 		await tick();
 		editor?.goTo(m);
@@ -115,34 +118,34 @@
 		saving = setTimeout(save, 1000);
 	}
 
-	/** Isian di pratinjau menjadi skenario uji: aturan yang muncul sekarang harus muncul lagi nanti. */
+	/** Turns the preview answers into a test scenario: rules triggered now must be triggered again later. */
 	let rewritten = $state(0);
 	function keepScenario() {
 		const model = parseForm(source);
 		if (!model || !good) return;
 		const name = prompt('Nama skenario uji, misalnya "umur 99 meminta alasan"')?.trim();
 		if (!name) return;
-		const view = good.engine.view(answers, { mode, blok: 0, baris: null });
-		model.uji.push(scenario(model, name, $state.snapshot(answers) as Isian, view));
+		const view = good.engine.view(answers, { mode, block: 0, row: null });
+		model.scenarios.push(scenario(model, name, $state.snapshot(answers) as Answers, view));
 		if (source.includes('#') && !confirm('Komentar di teks kuesioner akan hilang. Lanjutkan?')) return;
 		changed(writeForm(model));
 		rewritten++;
 		tab = 'uji';
 	}
 
-	// ---- menyimpan otomatis
+	// ---- saving automatically
 
 	let saveError = $state('');
 	let stale = $state(false);
 	let running: Promise<void> | undefined;
 
-	/** Selesai setelah teks terakhir tersimpan, atau setelah gagal. */
+	/** Resolves once the last text is saved, or has failed to save. */
 	const save = () => (running ??= saveAll().finally(() => (running = undefined)));
 
 	async function saveAll() {
 		while (source !== saved && !stale) {
 			const text = source;
-			// Sesi yang berakhir dijawab dengan pengalihan ke halaman masuk; jangan diikuti.
+			// An expired session is answered with a redirect to the sign-in page; do not follow it.
 			const response = await fetch(`/kuesioner/${detail.form.id}/simpan`, {
 				method: 'PUT',
 				redirect: 'manual',
@@ -155,8 +158,8 @@
 				saveError =
 					body?.message ??
 					(response?.type === 'opaqueredirect'
-						? 'Belum tersimpan: sesi berakhir. Masuk kembali di tab lain, lalu coba lagi.'
-						: 'Belum tersimpan: server tidak bisa dihubungi.');
+						? 'Not saved: your session has ended. Sign in again in another tab, then retry.'
+						: 'Not saved: the server cannot be reached.');
 				return;
 			}
 			revision = (await response.json()).revision;
@@ -221,7 +224,7 @@
 					})}
 				>
 					<input type="hidden" name="number" value={version.number} />
-					<button class="btn btn-primary" disabled={!report?.siap_terbit}>Terbitkan</button>
+					<button class="btn btn-primary" disabled={!report?.publishable}>Terbitkan</button>
 				</form>
 			{:else if !detail.form.draft}
 				<form method="post" action="?/revise" {@attach enhance()}>
@@ -243,28 +246,28 @@
 	<div class="grid gap-3 xl:h-[calc(100dvh-8.5rem)] xl:min-h-[30rem] xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
 		<div class="h-[28rem] min-h-0 overflow-hidden rounded-xl border border-line bg-white xl:h-auto">
 			{#if visual}
-				{#key rewritten}{#if loaded}<Builder {source} onchange={changed} />{:else}<p class="hint p-5">Memuat perancang…</p>{/if}{/key}
+				{#key rewritten}{#if loaded}<Builder {source} onchange={changed} bind:block />{:else}<p class="hint p-5">Memuat perancang…</p>{/if}{/key}
 			{:else}
-				{#key rewritten}<SourceEditor bind:this={editor} value={source} {readonly} problems={report?.masalah ?? []} {names} onchange={changed} />{/key}
+				{#key rewritten}<SourceEditor bind:this={editor} value={source} {readonly} problems={report?.problems ?? []} {names} onchange={changed} />{/key}
 			{/if}
 		</div>
 		<div class="flex min-h-0 flex-col overflow-hidden rounded-xl border border-line bg-white">
 			<div class="flex gap-6 border-b border-line px-5">
 				{@render tabButton('pratinjau', 'Pratinjau', '', '')}
-				{@render tabButton('masalah', 'Masalah', report?.masalah.length ? String(report.masalah.length) : '', errors ? 'badge-danger' : 'badge-notice')}
-				{@render tabButton('uji', 'Uji', failed ? `${failed} gagal` : report?.uji.length ? `${report.uji.length} lulus` : '', failed ? 'badge-danger' : 'badge-ok')}
+				{@render tabButton('masalah', 'Masalah', report?.problems.length ? String(report.problems.length) : '', errors ? 'badge-danger' : 'badge-notice')}
+				{@render tabButton('uji', 'Uji', failed ? `${failed} gagal` : report?.scenarios.length ? `${report.scenarios.length} lulus` : '', failed ? 'badge-danger' : 'badge-ok')}
 			</div>
 			<div class="min-h-0 flex-1 overflow-y-auto p-5">
 				{#if !report}
 					<p class="hint">Memuat mesin kuesioner…</p>
 				{:else if tab === 'masalah'}
-					{#if report.masalah.length}
+					{#if report.problems.length}
 						<ul class="grid gap-1">
-							{#each report.masalah as m, i (i)}
+							{#each report.problems as m, i (i)}
 								<li>
 									<button class="w-full rounded-lg p-2 text-left text-sm hover:bg-blush" onclick={() => goTo(m)}>
-										<span class={['badge mr-1', m.tingkat === 'galat' ? 'badge-danger' : 'badge-notice']}>{m.tingkat === 'galat' ? 'Galat' : 'Peringatan'}</span>
-										Baris {m.baris}: {m.pesan}
+										<span class={['badge mr-1', m.level === 'galat' ? 'badge-danger' : 'badge-notice']}>{m.level === 'galat' ? 'Galat' : 'Peringatan'}</span>
+										Baris {m.line}: {m.message}
 									</button>
 								</li>
 							{/each}
@@ -277,14 +280,14 @@
 					{#if scenarios.length}
 						<ul class="grid gap-3 text-sm">
 							{#each scenarios as s, i (i)}
-								{const u = $derived(errors ? undefined : report.uji[i])}
+								{const u = $derived(errors ? undefined : report.scenarios[i])}
 								<li class="flex items-start justify-between gap-3">
 									<div>
-										{#if u}<span class={['badge mr-1', u.lulus ? 'badge-ok' : 'badge-danger']}>{u.lulus ? 'Lulus' : 'Gagal'}</span>{/if}
-										{s.nama}
-										{#each u?.masalah ?? [] as text, n (n)}<p class="hint mt-1">{text}</p>{/each}
+										{#if u}<span class={['badge mr-1', u.passed ? 'badge-ok' : 'badge-danger']}>{u.passed ? 'Lulus' : 'Gagal'}</span>{/if}
+										{s.name}
+										{#each u?.problems ?? [] as text, n (n)}<p class="hint mt-1">{text}</p>{/each}
 									</div>
-									{#if !readonly}<button type="button" class="link shrink-0 text-danger" aria-label={`Hapus skenario ${s.nama}`} onclick={() => removeScenario(i)}>Hapus</button>{/if}
+									{#if !readonly}<button type="button" class="link shrink-0 text-danger" aria-label={`Hapus skenario ${s.name}`} onclick={() => removeScenario(i)}>Hapus</button>{/if}
 								</li>
 							{/each}
 						</ul>
@@ -298,7 +301,9 @@
 							<button type="button" class="link" onclick={() => (tab = 'masalah')}>Lihat {errors} masalah</button>
 						</p>
 					{/if}
-					{#if good}
+					{#if good && !good.model.variables.length}
+						<p class="text-muted">Pratinjau muncul setelah pertanyaan pertama dibuat.</p>
+					{:else if good}
 						<div class="mb-5 flex flex-wrap items-center justify-between gap-3">
 							<label class="flex items-center gap-2 text-sm whitespace-nowrap">
 								Teks untuk
@@ -312,7 +317,7 @@
 								<button class="btn" onclick={() => (answers = emptyAnswers())}>Kosongkan isian</button>
 							</div>
 						</div>
-						<FormFiller engine={good.engine} model={good.model} bind:answers {mode} />
+						<FormFiller engine={good.engine} model={good.model} bind:answers {mode} bind:block />
 					{/if}
 				{/if}
 			</div>

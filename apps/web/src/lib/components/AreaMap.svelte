@@ -1,9 +1,9 @@
 <script lang="ts">
-	/** Peta batas wilayah tanpa peta dasar, sehingga tidak mengirim lokasi ke pihak lain. */
+	/** Map of region boundaries without a base map, so no location is sent to third parties. */
 	type Position = [number, number];
 	type Feature = {
 		geometry: { type: 'Polygon'; coordinates: Position[][] } | { type: 'MultiPolygon'; coordinates: Position[][][] };
-		properties: { kode?: string; nama?: string };
+		properties: { code?: string; name?: string };
 	};
 	let {
 		areas,
@@ -17,8 +17,8 @@
 
 	const shapes = $derived(
 		(areas.features ?? []).map((f) => ({
-			code: f.properties.kode ?? '',
-			name: f.properties.nama ?? '',
+			code: f.properties.code ?? '',
+			name: f.properties.name ?? '',
 			rings: f.geometry.type === 'Polygon' ? f.geometry.coordinates : f.geometry.coordinates.flat()
 		}))
 	);
@@ -32,7 +32,7 @@
 			south = Math.min(south, y);
 			north = Math.max(north, y);
 		}
-		// Satu derajat bujur menyusut menurut lintangnya.
+		// One degree of longitude shrinks with latitude.
 		const squeeze = Math.cos((((south + north) / 2) * Math.PI) / 180);
 		const width = Math.max((east - west) * squeeze, 1e-4);
 		const height = Math.max(north - south, 1e-4);

@@ -3,7 +3,7 @@
 	import PageHead from '#lib/components/PageHead.svelte';
 	import { roleNames } from '#lib/roles.ts';
 	let { data } = $props();
-	const link = (page: number) => `/pengguna?${new URLSearchParams({ q: data.q, hal: String(page) })}`;
+	const link = (page: number) => `/pengguna?${new URLSearchParams({ q: data.q, expected: String(page) })}`;
 </script>
 
 <PageHead title="Pengguna">

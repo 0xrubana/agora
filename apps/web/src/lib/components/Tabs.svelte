@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { page } from '$app/state';
 	let { items, label }: { items: { href: string; label: string }[]; label: string } = $props();
-	// Yang paling panjang menang, supaya halaman anak tidak menandai induknya juga.
+	// The longest match wins, so a child page does not highlight its parent too.
 	const current = $derived(
 		items
 			.filter((i) => page.url.pathname === i.href || page.url.pathname.startsWith(`${i.href}/`))

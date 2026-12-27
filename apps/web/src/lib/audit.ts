@@ -30,6 +30,6 @@ const LABELS: Record<string, string> = {
 	'POST /v1/workers/{id}/account': 'Membuat akun petugas'
 };
 
-/** Tindakan yang belum punya nama ditampilkan apa adanya, supaya tidak ada yang tersembunyi. */
+/** Actions without a name are shown as they are, so nothing stays hidden. */
 export const actionLabel = (action: string) =>
 	LABELS[action] ?? (/^[A-Z]+ \//.test(action) ? action : action.charAt(0).toUpperCase() + action.slice(1));

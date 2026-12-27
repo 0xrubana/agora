@@ -25,7 +25,7 @@ pub struct UpdateUser {
 #[derive(Debug, Serialize, ToSchema)]
 pub struct CreatedUser {
     pub user: User,
-    /// Hanya ditampilkan sekali; wajib diganti saat pertama masuk.
+    /// Shown only once; must be changed at first sign-in.
     pub temporary_password: String,
 }
 
@@ -39,9 +39,9 @@ pub struct UserPage {
 fn clean_name(name: &str) -> Result<String, IamError> {
     let name = name.trim();
     match name.chars().count() {
-        0 => Err(IamError::Invalid("Nama wajib diisi.")),
+        0 => Err(IamError::Invalid("A name is required.")),
         1..=120 => Ok(name.to_owned()),
-        _ => Err(IamError::Invalid("Nama maksimal 120 karakter.")),
+        _ => Err(IamError::Invalid("A name may have at most 120 characters.")),
     }
 }
 
@@ -52,7 +52,7 @@ fn email_taken(error: sqlx::Error) -> IamError {
     }
 }
 
-/// `page` mulai dari 1. `search` mencari potongan nama atau email.
+/// `page` starts at 1. `search` looks for part of a name or email.
 pub async fn list_users(
     db: &PgPool,
     org_id: Uuid,
@@ -172,7 +172,7 @@ pub async fn update_user(
     let name = clean_name(&change.name)?;
 
     let mut tx = db.begin().await?;
-    // Kunci per organisasi: dua admin tidak bisa saling mencabut peran pada saat yang sama.
+    // Lock per organisation: two admins cannot revoke each other's role at the same time.
     sqlx::query!("SELECT id FROM iam.org WHERE id = $1 FOR UPDATE", org_id)
         .fetch_optional(&mut *tx)
         .await?;
@@ -215,7 +215,7 @@ pub async fn update_user(
     Ok(user)
 }
 
-/// Memberi kata sandi sementara baru dan mengakhiri semua sesi pengguna itu.
+/// Issues a new temporary password and ends all of the user's sessions.
 pub async fn reset_password(db: &PgPool, actor: &User, id: Uuid) -> Result<CreatedUser, IamError> {
     if actor.id == id {
         return Err(IamError::OwnPassword);
@@ -225,7 +225,7 @@ pub async fn reset_password(db: &PgPool, actor: &User, id: Uuid) -> Result<Creat
 
     let mut tx = db.begin().await?;
     sqlx::query!(
-        // Dua faktornya ikut dilepas, supaya pemilik yang kehilangan ponsel bisa masuk lagi.
+        // Two-factor is removed as well, so an owner who lost their phone can sign in again.
         "UPDATE iam.user_account
          SET password_hash = $1, must_change_password = true, totp_enabled = false,
              totp_secret = NULL, updated_at = now()
@@ -262,10 +262,10 @@ async fn ensure_org(db: impl PgExecutor<'_>, name: &str) -> Result<Uuid, IamErro
     .await?)
 }
 
-/// Mengisi basis data yang belum punya pengguna sama sekali; `None` bila sudah ada.
-/// Semua akun memakai kata sandi yang sama, yang dikembalikan bersama akunnya.
+/// Fills a database that has no users at all; `None` if it already has some. All accounts share one
+/// password, returned together with the accounts.
 ///
-/// Tanpa `password`, kata sandinya acak dan wajib diganti saat pertama masuk.
+/// Without `password`, it is random and must be changed at first sign-in.
 pub async fn create_defaults(
     db: &PgPool,
     org_name: &str,
@@ -273,7 +273,7 @@ pub async fn create_defaults(
     password: Option<&str>,
 ) -> Result<Option<(Vec<User>, String)>, IamError> {
     let mut tx = db.begin().await?;
-    // Dua server yang mulai bersamaan tidak boleh mengisi dua kali.
+    // Two servers starting at once must not fill it twice.
     sqlx::query!("SELECT pg_advisory_xact_lock(hashtextextended('akun bawaan', 0))")
         .execute(&mut *tx)
         .await?;
@@ -301,7 +301,8 @@ pub async fn create_defaults(
     Ok(Some((users, chosen)))
 }
 
-/// Membuat pengelola pertama dari baris perintah, beserta organisasinya bila belum ada.
+/// Creates the first administrator from the command line, and their organisation if it does not
+/// exist.
 pub async fn create_admin(
     db: &PgPool,
     org_name: &str,
@@ -318,7 +319,7 @@ pub async fn create_admin(
     create_user(db, org_id, new).await
 }
 
-/// Nama untuk ditampilkan, per ID akun.
+/// Display names, per account ID.
 pub async fn user_names(
     db: &PgPool,
     org_id: Uuid,

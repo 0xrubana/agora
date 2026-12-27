@@ -1,113 +1,117 @@
 # AGORA
 
-Platform data survei dan sensus: backend Rust (Axum), web Svelte dengan Tailwind CSS, dan PostgreSQL dengan PostGIS. Semua modul sudah ada kecuali aplikasi Android (`apps/capi`, `crates/agora-device`).
+A survey and census data platform: Rust backend (Axum), Svelte web apps with Tailwind CSS, and PostgreSQL with PostGIS. Every module is in place except the Android app (`apps/capi`, `crates/agora-device`).
 
-## Susunan
+## Layout
 
-| Folder | Isi |
+| Folder | Contents |
 |---|---|
-| `crates/agora-form` | Mesin kuesioner tanpa I/O (native dan WASM) |
-| `crates/agora-sampling` | Algoritma penarikan sampel tanpa I/O |
-| `crates/agora-sync-proto` | Tipe pesan bersama server dan perangkat |
-| `crates/modules/*` | Modul backend, satu crate per modul |
-| `crates/agora-api` | Rute Axum dan perakitan modul |
-| `crates/agora-worker` | Pekerjaan latar |
-| `crates/agora-device` | Penyimpanan dan sinkronisasi di Android (fase 3) |
-| `apps/web` | Manajemen, perancang, wawancara |
-| `apps/cawi` | Pengisian oleh responden |
-| `apps/capi` | Tauri 2 Android (fase 3) |
-| `packages/form-ui` | Komponen kuesioner Svelte |
-| `packages/ui` | Sistem desain |
-| `packages/api-client` | Klien TypeScript dari OpenAPI |
-| `migrations` | Migrasi basis data |
-| `deploy` | Berkas pemasangan |
+| `crates/agora-form` | Questionnaire engine without I/O (native and WASM) |
+| `crates/agora-sampling` | Sampling algorithms without I/O |
+| `crates/agora-sync-proto` | Message types shared by the server and devices |
+| `crates/modules/*` | Backend modules, one crate each |
+| `crates/agora-api` | Axum routes and module assembly |
+| `crates/agora-worker` | Background jobs |
+| `crates/agora-device` | Storage and synchronisation on Android (phase 3) |
+| `apps/web` | Management, questionnaire designer, interviews |
+| `apps/cawi` | Self-completion by respondents |
+| `apps/capi` | Tauri 2 Android (phase 3) |
+| `packages/form-ui` | Svelte questionnaire components |
+| `packages/ui` | Design system |
+| `packages/api-client` | TypeScript client generated from OpenAPI |
+| `migrations` | Database migrations |
+| `deploy` | Deployment files |
 
-## Aturan modul
+## Module rules
 
-Modul hanya memanggil antarmuka publik modul lain, bukan tabelnya. Ketergantungan antarmodul tertulis di `Cargo.toml` masing-masing; Cargo menolak ketergantungan melingkar.
+A module only calls the public interface of other modules, never their tables. Dependencies between modules are listed in each `Cargo.toml`; Cargo rejects circular ones.
 
-## Menjalankan
+## Language
 
-Perlu Rust 1.101 atau lebih baru dengan target `wasm32-unknown-unknown`, `wasm-bindgen-cli`, npm, dan Docker. Node yang sesuai dipasang lokal lewat paket npm `node`.
+Code, documentation, and error messages are in English. The interface text is in Indonesian. The questionnaire language keeps its Indonesian keywords (`kuesioner`, `variabel`, `blok`, `rule`), and so do CSV column names and stored values such as `petugas` and `terkirim`, because they are part of the data format.
+
+## Running
+
+Requires Rust 1.101 or later with the `wasm32-unknown-unknown` target, `wasm-bindgen-cli`, npm, and Docker. A suitable Node is installed locally through the npm package `node`.
 
 ```sh
 rustup target add wasm32-unknown-unknown
-cargo install wasm-bindgen-cli --locked   # versinya harus sama dengan wasm-bindgen di Cargo.lock
+cargo install wasm-bindgen-cli --locked   # must match the wasm-bindgen version in Cargo.lock
 npm install
-cp .env.example .env                      # lalu isi AGORA_KEY
+cp .env.example .env                      # then set AGORA_KEY
 docker compose -f deploy/compose.yaml up -d
 ```
 
-Lalu jalankan di tiga terminal:
+Then run these in three terminals:
 
 ```sh
 cargo run -p agora-api      # http://127.0.0.1:8080
-npm run dev:web             # http://localhost:5190, untuk petugas dan pengelola
-npm run dev:cawi            # http://localhost:5191, untuk responden
+npm run dev:web             # http://localhost:5190, for staff
+npm run dev:cawi            # http://localhost:5191, for respondents
 ```
 
-### Akun bawaan
+### Default accounts
 
-Saat basis data masih kosong, `agora-api` membuat satu akun untuk setiap peran:
+While the database is empty, `agora-api` creates one account per role:
 
-| Email | Peran |
+| Email | Role |
 |---|---|
-| `superadmin@agora.local` | Semua peran, di semua kegiatan dan wilayah |
-| `admin@agora.local` | Admin sistem |
-| `manajer@agora.local` | Manajer kegiatan |
-| `perancang@agora.local` | Perancang kuesioner |
-| `metodolog@agora.local` | Metodolog |
-| `pengawas@agora.local` | Pengawas |
-| `petugas@agora.local` | Petugas |
-| `analis@agora.local` | Analis |
+| `superadmin@agora.local` | Every role, in all campaigns and regions |
+| `admin@agora.local` | System admin |
+| `manajer@agora.local` | Campaign manager |
+| `perancang@agora.local` | Questionnaire designer |
+| `metodolog@agora.local` | Methodologist |
+| `pengawas@agora.local` | Supervisor |
+| `petugas@agora.local` | Field worker |
+| `analis@agora.local` | Analyst |
 
-Semuanya memakai kata sandi dari `AGORA_SANDI_AWAL`, minimal 10 karakter. Bila variabel itu kosong, kata sandinya acak, tercetak sekali di terminal, dan wajib diganti saat pertama masuk. Untuk pemakaian sungguhan, biarkan kosong, lalu ganti emailnya atau nonaktifkan akun yang tidak dipakai.
+They all use the password in `AGORA_INITIAL_PASSWORD`, at least 10 characters. When it is empty, the password is random, printed once in the terminal, and must be changed at first sign-in. For real use, leave it empty, then change the email addresses or deactivate unused accounts.
 
-Superadmin tetap tunduk pada pemisahan tugas: ia tidak bisa memeriksa dokumen yang diisinya sendiri atau memutuskan permintaannya sendiri. Bila tidak ada pengelola yang bisa masuk, buat superadmin baru:
+Superadmins are still bound by the separation of duties: they cannot review documents they filled in or decide on their own requests. If no administrator can sign in, create a new superadmin:
 
 ```sh
-cargo run -p agora-api -- buat-admin nama@instansi.go.id "Nama Lengkap"
+cargo run -p agora-api -- create-admin name@example.org "Full Name"
 ```
 
-`agora-api` membaca `.env`, menjalankan migrasi, dan menjalankan pekerja latar (email, ekspor, pola isian) saat mulai.
+On startup, `agora-api` reads `.env`, runs the migrations, and starts the background jobs (email, export, answer patterns).
 
-## Urutan kerja satu survei
+## How a survey runs
 
-1. Admin membuat akun, mengunggah wilayah, dan bila perlu mewajibkan autentikasi dua faktor.
-2. Perancang menyusun kuesioner secara visual atau lewat teks, mengujinya, lalu menerbitkannya.
-3. Manajer membuat kegiatan dan tahapnya, mengunggah daftar unit atau membagikan blok untuk listing, lalu memulai kegiatan.
-4. Metodolog membekukan kerangka dan menarik sampel, bila surveinya memakai sampel.
-5. Manajer membagikan tugas ke petugas, atau mengirim undangan pengisian mandiri.
-6. Pengawas memeriksa kiriman; kemajuan dan mutunya terlihat di dasbor.
-7. Dokumen dijadikan final, lalu analis mengekspor data.
+1. An admin creates accounts, uploads regions, and requires two-factor authentication if needed.
+2. A designer builds the questionnaire block by block or as text, tests it, then publishes it.
+3. A manager creates the campaign and its stages, uploads the unit list or assigns blocks for listing, then starts the campaign.
+4. A methodologist freezes the frame and draws the sample, if the survey uses one.
+5. The manager assigns tasks to field workers, or sends self-completion invitations.
+6. Supervisors review submissions; progress and quality are shown on the dashboard.
+7. Documents are made final, then an analyst exports the data.
 
-## Pemasangan
+## Deployment
 
-| Variabel | Dipakai | Guna |
+| Variable | Used by | Purpose |
 |---|---|---|
-| `AGORA_KEY` | API, pekerja | Kunci enkripsi identitas, 64 digit heksadesimal |
-| `AGORA_SANDI_AWAL` | API | Kata sandi akun bawaan, khusus percobaan |
-| `AGORA_SMTP_URL`, `AGORA_EMAIL_FROM` | API, pekerja | Pengiriman email |
-| `DATABASE_URL` | API, pekerja | Pemilik basis data. Dipakai untuk migrasi, lalu setiap koneksi berpindah ke peran `agora_app` yang dibatasi per organisasi |
-| `AGORA_WORKER=off` | API | Bila `agora-worker` dijalankan sebagai proses sendiri |
-| `AGORA_API_URL` | web, cawi | Alamat API dari server SvelteKit |
-| `AGORA_CAWI_URL` | web | Alamat publik aplikasi responden, ditulis di undangan dan surat tugas |
-| `ORIGIN` | web, cawi | Alamat publik aplikasi itu sendiri, dengan HTTPS |
-| `BODY_SIZE_LIMIT` | web, cawi | Isi `40M`, supaya unggahan foto dan CSV besar tidak ditolak |
-| `ADDRESS_HEADER` | cawi | Kepala berisi alamat pengunjung bila di belakang proksi, misalnya `X-Forwarded-For` |
+| `AGORA_KEY` | API, worker | Identity encryption key, 64 hexadecimal digits |
+| `AGORA_INITIAL_PASSWORD` | API | Password of the default accounts, for trials only |
+| `AGORA_SMTP_URL`, `AGORA_EMAIL_FROM` | API, worker | Email delivery |
+| `DATABASE_URL` | API, worker | The database owner. Used for migrations; every connection then switches to the `agora_app` role, which is restricted per organisation |
+| `AGORA_WORKER=off` | API | When `agora-worker` runs as its own process |
+| `AGORA_API_URL` | web, cawi | API address as seen by the SvelteKit server |
+| `AGORA_CAWI_URL` | web | Public address of the respondent app, printed on invitations and assignment letters |
+| `ORIGIN` | web, cawi | Public address of the app itself, with HTTPS |
+| `BODY_SIZE_LIMIT` | web, cawi | Set to `40M`, so that photo and large CSV uploads are not rejected |
+| `ADDRESS_HEADER` | cawi | Header with the visitor's address when behind a proxy, for example `X-Forwarded-For` |
 
-API tidak boleh dibuka ke internet; hanya web dan cawi yang memanggilnya. Simpan `AGORA_KEY` terpisah dari cadangan basis data.
+The API must not be exposed to the internet; only web and cawi call it. Keep `AGORA_KEY` separate from the database backups.
 
-## Memeriksa
+## Checks
 
 ```sh
 cargo fmt --all --check
 cargo clippy --workspace --all-targets -- -D warnings
-cargo test --workspace      # perlu basis data menyala
+cargo test --workspace      # needs a running database
 npm run check
 npm run build
 ```
 
-Uji beban memakai basis data kosong tersendiri, jangan basis data yang dipakai. Petunjuknya ada di awal `scripts/beban.mjs`.
+The load test uses its own empty database, never one that is in use. See the top of `scripts/load_test.mjs`.
 
-Setelah rute API berubah, jalankan `npm run gen:api`. Kueri SQL diperiksa saat kompilasi terhadap `DATABASE_URL`, atau terhadap folder `.sqlx` bila variabel itu tidak ada. Setelah kueri berubah, jalankan `cargo sqlx prepare --workspace` (pasang dengan `cargo install sqlx-cli --no-default-features --features postgres`) dan ikutkan `.sqlx` ke Git.
+After changing API routes, run `npm run gen:api`. SQL queries are checked at compile time against `DATABASE_URL`, or against the `.sqlx` folder when that variable is missing. After changing queries, run `cargo sqlx prepare --workspace` (install it with `cargo install sqlx-cli --no-default-features --features postgres`) and commit `.sqlx`.

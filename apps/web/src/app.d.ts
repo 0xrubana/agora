@@ -5,7 +5,7 @@ declare global {
 		interface Locals {
 			api: ApiClient;
 			user: Schemas['Me'] | null;
-			/** Memanggil API langsung, untuk berkas dan aliran. */
+			/** Calls the API directly, for files and streams. */
 			raw: (path: string, init?: RequestInit) => Promise<Response>;
 		}
 	}

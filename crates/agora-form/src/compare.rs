@@ -1,71 +1,73 @@
-//! Membandingkan dengan versi terbit sebelumnya, supaya data lama tetap terhubung.
+//! Compares with the previously published version, so existing data stays connected.
 
 use crate::diag::Diag;
-use crate::model::{Kuesioner, Tipe};
+use crate::model::{DataType, Questionnaire};
 
-fn list<'a>(form: &'a Kuesioner, tipe: &Tipe) -> Option<&'a crate::model::DaftarKode> {
-    let (Tipe::Pilihan { daftar_kode } | Tipe::PilihanGanda { daftar_kode }) = tipe else {
+fn list<'a>(form: &'a Questionnaire, data_type: &DataType) -> Option<&'a crate::model::CodeList> {
+    let (DataType::Choice { code_list } | DataType::MultipleChoice { code_list }) = data_type
+    else {
         return None;
     };
-    form.daftar_kode.iter().find(|l| l.kode == *daftar_kode)
+    form.code_lists.iter().find(|l| l.code == *code_list)
 }
 
-pub fn compare(old: &Kuesioner, new: &Kuesioner) -> Vec<Diag> {
+pub fn compare(old: &Questionnaire, new: &Questionnaire) -> Vec<Diag> {
     let mut diags = vec![];
-    for before in &old.variabel {
-        let Some(after) = new.variabel.iter().find(|v| v.id == before.id) else {
+    for before in &old.variables {
+        let Some(after) = new.variables.iter().find(|v| v.id == before.id) else {
             diags.push(Diag::warning(
                 new.span,
                 format!(
-                    "Variabel \"{}\" dari versi {} tidak ada lagi. Bila hanya berganti nama, \
-                     tambahkan \"id {}\" pada variabel barunya.",
-                    before.kode, old.versi, before.id
+                    "Variable \"{}\" from version {} no longer exists. If it was only renamed, \
+                 add \"id {}\" to its new variable.",
+                    before.code, old.version, before.id
                 ),
             ));
             continue;
         };
-        if before.tipe.nama() != after.tipe.nama() {
+        if before.data_type.name() != after.data_type.name() {
             diags.push(Diag::error(
                 after.span,
                 format!(
-                    "Tipe \"{}\" berubah dari {} menjadi {}, sehingga data lama tidak cocok. \
-                     Buat variabel baru dengan ID lain.",
-                    after.kode,
-                    before.tipe.nama(),
-                    after.tipe.nama()
+                    "The type of \"{}\" changed from {} to {}, so existing data no longer fits. \
+                 Create a new variable with a different ID.",
+                    after.code,
+                    before.data_type.name(),
+                    after.data_type.name()
                 ),
             ));
             continue;
         }
-        let roster = |form: &Kuesioner, code: &Option<String>| {
-            let found = form.roster.iter().find(|r| Some(&r.kode) == code.as_ref());
+        let roster = |form: &Questionnaire, code: &Option<String>| {
+            let found = form.roster.iter().find(|r| Some(&r.code) == code.as_ref());
             found.map(|r| r.id.clone())
         };
         if roster(old, &before.roster) != roster(new, &after.roster) {
             diags.push(Diag::error(
                 after.span,
                 format!(
-                    "\"{}\" pindah roster, sehingga data lama tidak cocok. Buat variabel baru \
-                     dengan ID lain.",
-                    after.kode
+                    "\"{}\" moved to another roster, so existing data no longer fits. Create a new variable \
+                 with a different ID.",
+                    after.code
                 ),
             ));
         }
-        if let (Some(from), Some(to)) = (list(old, &before.tipe), list(new, &after.tipe)) {
-            for choice in &from.pilihan {
-                match to.pilihan.iter().find(|p| p.kode == choice.kode) {
+        if let (Some(from), Some(to)) = (list(old, &before.data_type), list(new, &after.data_type))
+        {
+            for choice in &from.options {
+                match to.options.iter().find(|p| p.code == choice.code) {
                     None => diags.push(Diag::warning(
                         after.span,
                         format!(
-                            "Kode {} pada \"{}\" dihapus, padahal bisa sudah dipakai di data lama.",
-                            choice.kode, after.kode
+                            "Code {} of \"{}\" was removed, although existing data may already use it.",
+                            choice.code, after.code
                         ),
                     )),
                     Some(p) if p.label != choice.label => diags.push(Diag::warning(
                         p.span,
                         format!(
-                            "Label kode {} untuk \"{}\" berubah. Pastikan artinya tetap sama.",
-                            choice.kode, after.kode
+                            "The label of code {} for \"{}\" changed. Make sure its meaning is still the same.",
+                            choice.code, after.code
                         ),
                     )),
                     Some(_) => {}

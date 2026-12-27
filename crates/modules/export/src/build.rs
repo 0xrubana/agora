@@ -1,9 +1,9 @@
-//! Menyusun tabel dari dokumen yang disetujui, lalu mengemasnya.
+//! Builds tables from approved documents, then packages them.
 
 use std::collections::HashMap;
 use std::io::Write;
 
-use agora_form::{Form, Isian, Kerahasiaan, Sel, Tipe, Variabel};
+use agora_form::{Answers, CellValue, Confidentiality, DataType, Form, Variable};
 use agora_iam::Cx;
 use agora_iam::common::{Result, conflict, internal};
 use agora_response::Document;
@@ -13,7 +13,7 @@ use zip::write::SimpleFileOptions;
 use crate::table::{Cell, Column, Table, csv};
 use crate::{Format, Level, parquet, spss, stata};
 
-/// Gabungan variabel pengenal yang dimiliki kurang dari sejumlah dokumen ini dikosongkan.
+/// Combinations of identifying variables shared by fewer documents than this are blanked.
 const MIN_GROUP: usize = 3;
 
 pub struct File {
@@ -22,105 +22,107 @@ pub struct File {
     pub suppressed: Option<usize>,
 }
 
-fn allowed(variable: &Variabel, level: Level) -> bool {
-    match variable.kerahasiaan {
-        Some(Kerahasiaan::Umum) => true,
-        Some(Kerahasiaan::Terbatas) => level != Level::Umum,
-        Some(Kerahasiaan::Rahasia) | None => level == Level::Rahasia,
+fn allowed(variable: &Variable, level: Level) -> bool {
+    match variable.confidentiality {
+        Some(Confidentiality::Public) => true,
+        Some(Confidentiality::Restricted) => level != Level::Public,
+        Some(Confidentiality::Confidential) | None => level == Level::Confidential,
     }
 }
 
-/// Kolom satu variabel: nilainya, dan alasan bila dijawab dengan status khusus.
+/// Columns of one variable: its value, and the reason when answered with a special status.
 fn columns(form: &Form, index: usize) -> Vec<Column> {
-    let variable = &form.model.variabel[index];
-    let language = &form.model.bahasa;
+    let variable = &form.model.variables[index];
+    let language = &form.model.language;
     let label = variable.label.get(language).cloned().unwrap_or_default();
-    let codes: Vec<(i64, String)> = agora_form::daftar_kode(form, index)
+    let codes: Vec<(i64, String)> = agora_form::code_list(form, index)
         .map(|list| {
-            let choices = &form.model.daftar_kode[list].pilihan;
-            let label = |t: &agora_form::Teks| t.get(language).cloned().unwrap_or_default();
-            choices.iter().map(|p| (p.kode, label(&p.label))).collect()
+            let choices = &form.model.code_lists[list].options;
+            let label = |t: &agora_form::Text| t.get(language).cloned().unwrap_or_default();
+            choices.iter().map(|p| (p.code, label(&p.label))).collect()
         })
         .unwrap_or_default();
-    let mut result = match variable.tipe {
-        Tipe::Bulat | Tipe::Desimal | Tipe::Rujukan { .. } => {
-            vec![Column::number(&variable.kode, &label)]
+    let mut result = match variable.data_type {
+        DataType::Integer | DataType::Decimal | DataType::Reference { .. } => {
+            vec![Column::number(&variable.code, &label)]
         }
-        Tipe::Pilihan { .. } => vec![Column {
+        DataType::Choice { .. } => vec![Column {
             codes,
-            ..Column::number(&variable.kode, &label)
+            ..Column::number(&variable.code, &label)
         }],
-        // Satu kolom 0/1 per pilihan.
-        Tipe::PilihanGanda { .. } => codes
+        // One 0/1 column per choice.
+        DataType::MultipleChoice { .. } => codes
             .iter()
             .map(|(code, text)| Column {
                 codes: vec![(0, "Tidak".into()), (1, "Ya".into())],
                 ..Column::number(
-                    &format!("{}_{code}", variable.kode),
+                    &format!("{}_{code}", variable.code),
                     &format!("{label}: {text}"),
                 )
             })
             .collect(),
-        Tipe::Lokasi => vec![
+        DataType::Location => vec![
             Column::number(
-                &format!("{}_lintang", variable.kode),
+                &format!("{}_lintang", variable.code),
                 &format!("{label}: lintang"),
             ),
             Column::number(
-                &format!("{}_bujur", variable.kode),
+                &format!("{}_bujur", variable.code),
                 &format!("{label}: bujur"),
             ),
         ],
-        _ => vec![Column::text(&variable.kode, &label)],
+        _ => vec![Column::text(&variable.code, &label)],
     };
-    if !variable.status_khusus.is_empty() {
+    if !variable.special_statuses.is_empty() {
         result.push(Column::text(
-            &format!("{}_status", variable.kode),
+            &format!("{}_status", variable.code),
             &format!("{label}: status khusus"),
         ));
     }
     result
 }
 
-fn cells(form: &Form, index: usize, sel: &Sel) -> Vec<Cell> {
-    let variable = &form.model.variabel[index];
-    let mut result = match (&variable.tipe, sel) {
-        (Tipe::PilihanGanda { .. }, _) => {
+fn cells(form: &Form, index: usize, cells: &CellValue) -> Vec<Cell> {
+    let variable = &form.model.variables[index];
+    let mut result = match (&variable.data_type, cells) {
+        (DataType::MultipleChoice { .. }, _) => {
             let list =
-                agora_form::daftar_kode(form, index).map(|l| &form.model.daftar_kode[l].pilihan);
+                agora_form::code_list(form, index).map(|l| &form.model.code_lists[l].options);
             let choices = list.into_iter().flatten();
             choices
-                .map(|p| match sel {
-                    Sel::Ganda(codes) => Cell::Number(f64::from(u8::from(codes.contains(&p.kode)))),
+                .map(|p| match cells {
+                    CellValue::Multi(codes) => {
+                        Cell::Number(f64::from(u8::from(codes.contains(&p.code))))
+                    }
                     _ => Cell::Missing,
                 })
                 .collect()
         }
-        (Tipe::Lokasi, sel) => ["lintang", "bujur"]
-            .map(|key| match sel {
-                Sel::Lain(value) => value[key].as_f64().map_or(Cell::Missing, Cell::Number),
+        (DataType::Location, cells) => ["latitude", "longitude"]
+            .map(|key| match cells {
+                CellValue::Other(value) => value[key].as_f64().map_or(Cell::Missing, Cell::Number),
                 _ => Cell::Missing,
             })
             .to_vec(),
-        (_, Sel::Angka(n)) => vec![Cell::Number(*n)],
-        (_, Sel::Baris(row)) => vec![Cell::Number(*row as f64)],
-        (_, Sel::Teks(text)) => vec![Cell::Text(text.clone())],
-        (_, Sel::Lain(value)) => vec![Cell::Text(match value["id"].as_str() {
+        (_, CellValue::Number(n)) => vec![Cell::Number(*n)],
+        (_, CellValue::Row(row)) => vec![Cell::Number(*row as f64)],
+        (_, CellValue::Text(text)) => vec![Cell::Text(text.clone())],
+        (_, CellValue::Other(value)) => vec![Cell::Text(match value["id"].as_str() {
             Some(id) => id.to_owned(),
             None => value.to_string(),
         })],
         _ => vec![Cell::Missing],
     };
-    if !variable.status_khusus.is_empty() {
-        result.push(match sel {
-            Sel::Status(status) => Cell::Text(status.clone()),
+    if !variable.special_statuses.is_empty() {
+        result.push(match cells {
+            CellValue::Status(status) => Cell::Text(status.clone()),
             _ => Cell::Missing,
         });
     }
     result
 }
 
-/// Mengosongkan variabel pengenal pada gabungan yang terlalu jarang.
+/// Blanks identifying variables in combinations that are too rare.
 fn suppress(rows: &mut [Vec<Cell>], quasi: &[usize]) -> usize {
     let key = |row: &[Cell]| format!("{:?}", quasi.iter().map(|i| &row[*i]).collect::<Vec<_>>());
     let mut groups: HashMap<String, usize> = HashMap::new();
@@ -137,22 +139,22 @@ fn suppress(rows: &mut [Vec<Cell>], quasi: &[usize]) -> usize {
 struct Source<'a> {
     form: &'a Form,
     level: Level,
-    /// ID dokumen yang tampil di berkas, per dokumen.
+    /// Document IDs as they appear in the file, per document.
     ids: Vec<String>,
-    cells: Vec<Vec<Vec<Sel>>>,
-    docs: &'a [(Document, Isian)],
+    cells: Vec<Vec<Vec<CellValue>>>,
+    docs: &'a [(Document, Answers)],
 }
 
 impl Source<'_> {
     fn variables(&self, roster: Option<&str>) -> Vec<usize> {
-        let own = |v: &Variabel| v.roster.as_deref() == roster && allowed(v, self.level);
-        let all = self.form.model.variabel.iter().enumerate();
+        let own = |v: &Variable| v.roster.as_deref() == roster && allowed(v, self.level);
+        let all = self.form.model.variables.iter().enumerate();
         all.filter(|(_, v)| own(v)).map(|(i, _)| i).collect()
     }
 
     fn roster(&self, index: usize) -> Table {
         let roster = &self.form.model.roster[index];
-        let variables = self.variables(Some(&roster.kode));
+        let variables = self.variables(Some(&roster.code));
         let mut columns_ = vec![
             Column::text("id_dokumen", "ID dokumen"),
             Column::number("baris", "Nomor baris"),
@@ -161,7 +163,7 @@ impl Source<'_> {
         let mut rows = vec![];
         for ((doc, cells_), id) in self.docs.iter().zip(&self.cells).zip(&self.ids) {
             let count = doc_rows(&doc.1, &roster.id);
-            #[expect(clippy::needless_range_loop, reason = "baris dipakai di semua kolom")]
+            #[expect(clippy::needless_range_loop, reason = "rows are used in every column")]
             for row in 0..count {
                 let mut out = vec![Cell::Text(id.clone()), Cell::Number((row + 1) as f64)];
                 out.extend(
@@ -173,18 +175,18 @@ impl Source<'_> {
             }
         }
         Table {
-            name: roster.kode.clone(),
+            name: roster.code.clone(),
             columns: columns_,
             rows,
         }
     }
 
-    /// Kamus data disusun dari bagian variabel kuesioner.
+    /// The data dictionary is built from the variables section of the questionnaire.
     fn dictionary(&self, tables: &[Table]) -> Table {
         let model = &self.form.model;
-        let text = |t: Option<&agora_form::Teks>| {
+        let text = |t: Option<&agora_form::Text>| {
             Cell::Text(
-                t.and_then(|t| t.get(&model.bahasa))
+                t.and_then(|t| t.get(&model.language))
                     .cloned()
                     .unwrap_or_default(),
             )
@@ -192,18 +194,18 @@ impl Source<'_> {
         let mut rows = vec![];
         for table in tables {
             for column in &table.columns {
-                let base = |v: &&Variabel| {
-                    column.name == v.kode
+                let base = |v: &&Variable| {
+                    column.name == v.code
                         || column
                             .name
-                            .strip_prefix(&v.kode)
+                            .strip_prefix(&v.code)
                             .is_some_and(|r| r.starts_with('_'))
                 };
                 let variable = model
-                    .variabel
+                    .variables
                     .iter()
                     .filter(base)
-                    .max_by_key(|v| v.kode.len());
+                    .max_by_key(|v| v.code.len());
                 let codes: Vec<String> = column
                     .codes
                     .iter()
@@ -214,9 +216,9 @@ impl Source<'_> {
                     Cell::Text(column.name.clone()),
                     Cell::Text(column.label.clone()),
                     Cell::Text(if column.numeric { "bilangan" } else { "teks" }.into()),
-                    Cell::Text(variable.and_then(|v| v.satuan.clone()).unwrap_or_default()),
+                    Cell::Text(variable.and_then(|v| v.unit.clone()).unwrap_or_default()),
                     Cell::Text(codes.join("; ")),
-                    text(variable.and_then(|v| v.konsep.as_ref())),
+                    text(variable.and_then(|v| v.concept.as_ref())),
                     Cell::Text(variable.map(|v| v.id.clone()).unwrap_or_default()),
                 ]);
             }
@@ -227,7 +229,7 @@ impl Source<'_> {
             ("label", "Label"),
             ("jenis", "Jenis"),
             ("satuan", "Satuan"),
-            ("kode", "Daftar kode"),
+            ("kode", "Code list"),
             ("konsep", "Konsep"),
             ("id_variabel", "ID tetap variabel"),
         ];
@@ -239,8 +241,8 @@ impl Source<'_> {
     }
 }
 
-fn doc_rows(isian: &Isian, roster: &str) -> usize {
-    isian.baris.get(roster).map_or(0, Vec::len)
+fn doc_rows(answers: &Answers, roster: &str) -> usize {
+    answers.rows.get(roster).map_or(0, Vec::len)
 }
 
 pub async fn build(
@@ -257,17 +259,17 @@ pub async fn build(
     let form = &compiled.form;
     let mut docs = agora_response::final_documents(cx, stage).await?;
     if docs.is_empty() {
-        return conflict("Belum ada dokumen yang disetujui untuk diekspor.");
+        return conflict("There are no approved documents to export yet.");
     }
-    let public = level == Level::Umum;
-    // Isian yang tidak cocok dengan kerangka dilaporkan terpisah lewat kolom dihitung.
+    let public = level == Level::Public;
+    // Responses that do not match the frame are reported separately through the dihitung column.
     let weights = agora_sample::weights(cx, stage).await?;
     let unit_ids: Vec<Uuid> = docs.iter().filter_map(|(d, _)| d.unit_id).collect();
     let units = agora_listing::open_units(cx, &unit_ids).await?;
-    // ID semu berbeda di setiap ekspor umum, sehingga dua berkas tidak bisa digabungkan.
+    // Pseudonymous IDs differ in every public export, so two files cannot be joined.
     let pseudonym = |id: Uuid| cx.vault.derive("ekspor", &format!("{job}:{id}"), 16);
     if public {
-        // Urutan berkas juga tidak boleh membocorkan urutan wilayah.
+        // The order of the file must not reveal the order of regions either.
         docs.sort_by_key(|(d, _)| pseudonym(d.id));
     }
     let source = Source {
@@ -285,7 +287,7 @@ pub async fn build(
             .collect(),
         cells: docs
             .iter()
-            .map(|(_, isian)| agora_form::sel(form, isian))
+            .map(|(_, answers)| agora_form::cells(form, answers))
             .collect(),
         docs: &docs,
     };
@@ -298,7 +300,7 @@ pub async fn build(
             if public {
                 "Kode kabupaten/kota"
             } else {
-                "Kode wilayah"
+                "Region code"
             },
         ),
         Column::text("cara_isi", "Cara pengisian"),
@@ -310,14 +312,14 @@ pub async fn build(
     }
     let mut column_of: HashMap<&str, usize> = HashMap::new();
     for v in &variables {
-        column_of.insert(&form.model.variabel[*v].kode, head.len());
+        column_of.insert(&form.model.variables[*v].code, head.len());
         head.extend(columns(form, *v));
     }
     let mut rows = vec![];
     for (((doc, _), cells_), id) in docs.iter().zip(&source.cells).zip(&source.ids) {
         let weight = match doc.unit_id {
             Some(unit) if !weights.is_empty() => weights.get(&unit).copied(),
-            // Sensus dan survei tanpa penarikan sampel: setiap dokumen mewakili dirinya.
+            // Censuses and surveys without sampling: every document represents itself.
             _ => doc.counted.then_some(1.0),
         };
         let region = if public {
@@ -337,14 +339,14 @@ pub async fn build(
             row.push(unit.map_or(Cell::Missing, |u| Cell::Text(u.code.clone())));
         }
         for v in &variables {
-            let empty = Sel::Kosong;
+            let empty = CellValue::Empty;
             row.extend(cells(form, *v, cells_[*v].first().unwrap_or(&empty)));
         }
         rows.push(row);
     }
     let mut suppressed = None;
     if public && !quasi.is_empty() {
-        // Wilayah selalu ikut, karena hampir selalu diketahui penyerang.
+        // Region is always included, because an attacker almost always knows it.
         let mut indexes = vec![1];
         indexes.extend(quasi.iter().filter_map(|code| column_of.get(code.as_str())));
         suppressed = Some(suppress(&mut rows, &indexes));
@@ -386,7 +388,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn gabungan_langka_dikosongkan() {
+    fn rare_combinations_are_blanked() {
         let row = |region: &str, age: f64| vec![Cell::Text(region.into()), Cell::Number(age)];
         let mut rows = vec![
             row("31", 20.0),
@@ -399,9 +401,9 @@ mod tests {
         assert_eq!(rows[0][1], Cell::Number(20.0));
     }
 
-    /// Menulis contoh untuk diperiksa pembaca lain; lihat `scripts/periksa_ekspor.py`.
+    /// Writes a sample for other readers to check; see `scripts/check_export.py`.
     #[test]
-    fn contoh_semua_format() {
+    fn sample_of_every_format() {
         let table = Table {
             name: "contoh".into(),
             columns: vec![
@@ -440,9 +442,9 @@ mod tests {
             ("dta", stata::write(&table)),
             ("sav", spss::write(&table)),
         ];
-        if let Ok(dir) = std::env::var("AGORA_CONTOH_EKSPOR") {
+        if let Ok(dir) = std::env::var("AGORA_EXPORT_SAMPLE") {
             for (extension, bytes) in files {
-                std::fs::write(format!("{dir}/contoh.{extension}"), bytes).unwrap();
+                std::fs::write(format!("{dir}/sample.{extension}"), bytes).unwrap();
             }
         }
     }

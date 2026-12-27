@@ -1,106 +1,101 @@
-//! Tipe pesan bersama server dan pengisi (web sekarang, perangkat Android nanti).
+//! Message types shared by the server and data entry clients (web now, Android devices later).
 //!
-//! Isian dikirim sebagai peristiwa ber-ID unik, sehingga kiriman yang sama aman diulang.
+//! Responses are sent as events with unique IDs, so repeating the same submission is safe.
 
-use agora_form::{BarisIsian, Isian, Jawaban};
+use agora_form::{Answer, AnswerRow, Answers};
 use serde::{Deserialize, Serialize};
 use time::OffsetDateTime;
 use utoipa::ToSchema;
 use uuid::Uuid;
 
-/// Satu perubahan pada isian. Semua rujukan memakai ID tetap, bukan kode.
+/// One change to a response. All references use stable IDs, not codes.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, ToSchema)]
-#[serde(tag = "jenis", rename_all = "snake_case")]
-pub enum Perubahan {
-    Jawab {
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum Change {
+    #[serde(rename = "jawab")]
+    Answer {
         roster: Option<String>,
-        baris: Option<String>,
-        variabel: String,
-        /// Kosong berarti jawabannya dihapus.
+        row: Option<String>,
+        variable: String,
+        /// Empty means the answer is removed.
         #[schema(value_type = Option<Object>)]
-        jawaban: Option<Jawaban>,
+        answer: Option<Answer>,
     },
-    TambahBaris {
-        roster: String,
-        baris: String,
-    },
-    HapusBaris {
-        roster: String,
-        baris: String,
-    },
-    Alasan {
-        kunci: String,
-        teks: String,
-    },
+    #[serde(rename = "tambah_baris")]
+    AddRow { roster: String, row: String },
+    #[serde(rename = "hapus_baris")]
+    RemoveRow { roster: String, row: String },
+    #[serde(rename = "alasan")]
+    Reason { key: String, text: String },
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, ToSchema)]
-pub struct Peristiwa {
+pub struct AnswerEvent {
     pub id: Uuid,
-    /// Jam di perangkat pengisi.
+    /// Clock of the device used to fill in the form.
     #[serde(with = "time::serde::rfc3339")]
-    pub waktu: OffsetDateTime,
-    pub perubahan: Perubahan,
+    pub when: OffsetDateTime,
+    pub change: Change,
 }
 
 #[derive(Debug, Serialize, Deserialize, ToSchema)]
-pub struct Kiriman {
-    pub peristiwa: Vec<Peristiwa>,
+pub struct Submission {
+    pub events: Vec<AnswerEvent>,
 }
 
-/// Balasan server. Pengirim boleh menghapus salinannya setelah menerima ini.
+/// Server reply. The sender may delete its copy after receiving this.
 #[derive(Debug, Serialize, Deserialize, ToSchema)]
-pub struct Diterima {
-    /// Jumlah peristiwa yang belum pernah diterima sebelumnya.
-    pub baru: usize,
-    /// Nomor urut peristiwa terakhir di dokumen ini.
-    pub urutan: i64,
+pub struct Accepted {
+    /// Number of events that had not been received before.
+    pub accepted: usize,
+    /// Sequence number of the last event in this document.
+    pub last_seq: i64,
 }
 
-/// Menerapkan satu perubahan. Perubahan pada baris yang sudah dihapus diabaikan.
-pub fn terapkan(isian: &mut Isian, perubahan: &Perubahan) {
-    match perubahan {
-        Perubahan::Jawab {
+/// Applies one change. Changes to a row that was already removed are ignored.
+pub fn apply(answers: &mut Answers, change: &Change) {
+    match change {
+        Change::Answer {
             roster,
-            baris,
-            variabel,
-            jawaban,
+            row,
+            variable,
+            answer,
         } => {
-            let values = match (roster, baris) {
+            let values = match (roster, row) {
                 (Some(roster), Some(key)) => {
-                    let rows = isian.baris.get_mut(roster).into_iter().flatten();
-                    let Some(row) = rows.into_iter().find(|r| r.kunci == *key) else {
+                    let rows = answers.rows.get_mut(roster).into_iter().flatten();
+                    let Some(row) = rows.into_iter().find(|r| r.key == *key) else {
                         return;
                     };
-                    &mut row.nilai
+                    &mut row.values
                 }
-                _ => &mut isian.nilai,
+                _ => &mut answers.values,
             };
-            match jawaban {
+            match answer {
                 Some(answer) => {
-                    values.insert(variabel.clone(), answer.clone());
+                    values.insert(variable.clone(), answer.clone());
                 }
                 None => {
-                    values.remove(variabel);
+                    values.remove(variable);
                 }
             }
         }
-        Perubahan::TambahBaris { roster, baris } => {
-            let rows = isian.baris.entry(roster.clone()).or_default();
-            if rows.iter().all(|r| r.kunci != *baris) {
-                rows.push(BarisIsian {
-                    kunci: baris.clone(),
+        Change::AddRow { roster, row } => {
+            let rows = answers.rows.entry(roster.clone()).or_default();
+            if rows.iter().all(|r| r.key != *row) {
+                rows.push(AnswerRow {
+                    key: row.clone(),
                     ..Default::default()
                 });
             }
         }
-        Perubahan::HapusBaris { roster, baris } => {
-            if let Some(rows) = isian.baris.get_mut(roster) {
-                rows.retain(|r| r.kunci != *baris);
+        Change::RemoveRow { roster, row } => {
+            if let Some(rows) = answers.rows.get_mut(roster) {
+                rows.retain(|r| r.key != *row);
             }
         }
-        Perubahan::Alasan { kunci, teks } => {
-            isian.alasan.insert(kunci.clone(), teks.clone());
+        Change::Reason { key, text } => {
+            answers.reasons.insert(key.clone(), text.clone());
         }
     }
 }
@@ -110,29 +105,29 @@ mod tests {
     use super::*;
 
     #[test]
-    fn baris_terhapus_tidak_hidup_lagi() {
-        let mut isian = Isian::default();
-        let row = |hapus: bool| {
-            let (roster, baris) = ("r_art".to_owned(), "a".to_owned());
-            if hapus {
-                Perubahan::HapusBaris { roster, baris }
+    fn removed_rows_do_not_come_back() {
+        let mut answers = Answers::default();
+        let row = |remove: bool| {
+            let (roster, row) = ("r_art".to_owned(), "a".to_owned());
+            if remove {
+                Change::RemoveRow { roster, row }
             } else {
-                Perubahan::TambahBaris { roster, baris }
+                Change::AddRow { roster, row }
             }
         };
-        let answer = Perubahan::Jawab {
+        let answer = Change::Answer {
             roster: Some("r_art".into()),
-            baris: Some("a".into()),
-            variabel: "v_umur".into(),
-            jawaban: Some(Jawaban::Status("tidak_tahu".into())),
+            row: Some("a".into()),
+            variable: "v_umur".into(),
+            answer: Some(Answer::Status("tidak_tahu".into())),
         };
-        terapkan(&mut isian, &row(false));
-        terapkan(&mut isian, &row(false));
-        terapkan(&mut isian, &answer);
-        assert_eq!(isian.baris["r_art"].len(), 1);
-        assert_eq!(isian.baris["r_art"][0].nilai.len(), 1);
-        terapkan(&mut isian, &row(true));
-        terapkan(&mut isian, &answer);
-        assert!(isian.baris["r_art"].is_empty());
+        apply(&mut answers, &row(false));
+        apply(&mut answers, &row(false));
+        apply(&mut answers, &answer);
+        assert_eq!(answers.rows["r_art"].len(), 1);
+        assert_eq!(answers.rows["r_art"][0].values.len(), 1);
+        apply(&mut answers, &row(true));
+        apply(&mut answers, &answer);
+        assert!(answers.rows["r_art"].is_empty());
     }
 }

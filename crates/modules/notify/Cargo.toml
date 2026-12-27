@@ -1,6 +1,6 @@
 [package]
 name = "agora-notify"
-description = "M16 Notifikasi dan audit: email, pengingat, catatan audit"
+description = "M16 Notification and audit: email, reminders, audit log"
 version.workspace = true
 edition.workspace = true
 publish.workspace = true

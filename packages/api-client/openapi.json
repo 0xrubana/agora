@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "AGORA API",
-    "description": "Rute Axum dan perakitan modul",
+    "description": "Axum routes and module assembly",
     "license": {
       "name": ""
     },
@@ -106,7 +106,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/Kiriman"
+                "$ref": "#/components/schemas/Submission"
               }
             }
           },
@@ -117,7 +117,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Diterima"
+                  "$ref": "#/components/schemas/Accepted"
                 }
               }
             }
@@ -265,7 +265,7 @@
     },
     "/cawi/v1/staff/{token}": {
       "get": {
-        "summary": "Untuk responden yang ingin memastikan petugas di depannya resmi.",
+        "summary": "For respondents who want to make sure the worker in front of them is official.",
         "operationId": "cawi_check_letter",
         "parameters": [
           {
@@ -399,7 +399,7 @@
           {
             "name": "before",
             "in": "query",
-            "description": "Hanya catatan sebelum nomor ini, untuk halaman berikutnya.",
+            "description": "Only entries before this number, for the next page.",
             "required": false,
             "schema": {
               "type": [
@@ -1020,7 +1020,7 @@
     },
     "/v1/campaigns/{id}/exports/{job}/file": {
       "get": {
-        "summary": "Berkas terbatas dan rahasia hanya untuk pemintanya. Setiap unduhan dicatat.",
+        "summary": "Restricted and confidential files are only for whoever requested them. Every download is\nrecorded.",
         "operationId": "download_export",
         "parameters": [
           {
@@ -1480,7 +1480,7 @@
           {
             "name": "base_url",
             "in": "query",
-            "description": "Alamat dasar halaman responden.",
+            "description": "Base address of the respondent pages.",
             "required": true,
             "schema": {
               "type": "string"
@@ -1828,7 +1828,7 @@
           {
             "name": "region",
             "in": "query",
-            "description": "Awalan kode wilayah.",
+            "description": "Region code prefix.",
             "required": false,
             "schema": {
               "type": "string"
@@ -1837,7 +1837,7 @@
           {
             "name": "q",
             "in": "query",
-            "description": "Potongan kode unit.",
+            "description": "Part of a unit code.",
             "required": false,
             "schema": {
               "type": "string"
@@ -2535,7 +2535,7 @@
           {
             "name": "region",
             "in": "query",
-            "description": "Awalan kode wilayah.",
+            "description": "Region code prefix.",
             "required": false,
             "schema": {
               "type": "string"
@@ -2544,7 +2544,7 @@
           {
             "name": "flagged",
             "in": "query",
-            "description": "Hanya dokumen dengan tanda mutu yang belum ditutup.",
+            "description": "Only documents with open quality flags.",
             "required": false,
             "schema": {
               "type": "boolean"
@@ -2818,7 +2818,7 @@
           {
             "name": "parent",
             "in": "query",
-            "description": "Kode wilayah yang dibuka; kosong untuk tingkat teratas.",
+            "description": "Code of the opened region; empty for the top level.",
             "required": false,
             "schema": {
               "type": "string"
@@ -2863,7 +2863,7 @@
           {
             "name": "parent",
             "in": "query",
-            "description": "Kode wilayah yang dibuka; kosong untuk tingkat teratas.",
+            "description": "Code of the opened region; empty for the top level.",
             "required": false,
             "schema": {
               "type": "string"
@@ -3141,7 +3141,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/Kiriman"
+                "$ref": "#/components/schemas/Submission"
               }
             }
           },
@@ -3152,7 +3152,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Diterima"
+                  "$ref": "#/components/schemas/Accepted"
                 }
               }
             }
@@ -3321,7 +3321,7 @@
     },
     "/v1/responses/{id}/reopen": {
       "post": {
-        "summary": "Menugaskan ulang kasus tanpa respons.",
+        "summary": "Reassigns a non-response case.",
         "operationId": "reopen_response",
         "parameters": [
           {
@@ -3361,7 +3361,7 @@
     },
     "/v1/responses/{id}/replacement": {
       "post": {
-        "summary": "Mengajukan penggantian unit sampel yang tidak bisa didata.",
+        "summary": "Requests a replacement for a sample unit that cannot be enumerated.",
         "operationId": "request_replacement",
         "parameters": [
           {
@@ -3604,7 +3604,7 @@
           {
             "name": "region",
             "in": "query",
-            "description": "Awalan kode wilayah.",
+            "description": "Region code prefix.",
             "required": false,
             "schema": {
               "type": "string"
@@ -3681,7 +3681,7 @@
     },
     "/v1/stages/{id}/assignments/transfer": {
       "post": {
-        "summary": "Memindahkan semua tugas yang belum selesai ke petugas lain.",
+        "summary": "Moves all unfinished tasks to another worker.",
         "operationId": "transfer_assignments",
         "parameters": [
           {
@@ -3952,7 +3952,7 @@
           {
             "name": "region",
             "in": "query",
-            "description": "Awalan kode wilayah.",
+            "description": "Region code prefix.",
             "required": false,
             "schema": {
               "type": "string"
@@ -3984,7 +3984,7 @@
     },
     "/v1/stages/{id}/dashboard/stream": {
       "get": {
-        "summary": "Memberi tahu dasbor setiap kali rekapnya dihitung ulang.",
+        "summary": "Notifies the dashboard every time its summary is recalculated.",
         "operationId": "stream_dashboard",
         "parameters": [
           {
@@ -4061,7 +4061,7 @@
     },
     "/v1/stages/{id}/finalize": {
       "post": {
-        "summary": "Menjadikan semua dokumen yang disetujui final.",
+        "summary": "Marks every approved document as final.",
         "operationId": "finalize_stage",
         "parameters": [
           {
@@ -4490,7 +4490,7 @@
         }
       },
       "post": {
-        "summary": "Memilih acak dokumen setiap petugas untuk diwawancara ulang.",
+        "summary": "Randomly picks documents of every worker for re-interview.",
         "operationId": "choose_reinterviews",
         "parameters": [
           {
@@ -4567,7 +4567,7 @@
           {
             "name": "region",
             "in": "query",
-            "description": "Awalan kode wilayah.",
+            "description": "Region code prefix.",
             "required": false,
             "schema": {
               "type": "string"
@@ -4576,7 +4576,7 @@
           {
             "name": "flagged",
             "in": "query",
-            "description": "Hanya dokumen dengan tanda mutu yang belum ditutup.",
+            "description": "Only documents with open quality flags.",
             "required": false,
             "schema": {
               "type": "boolean"
@@ -4653,7 +4653,7 @@
         }
       },
       "put": {
-        "summary": "Menjadikan hasil penarikan sebagai sasaran satu tahap pendataan.",
+        "summary": "Makes the result of a draw the target of one enumeration stage.",
         "operationId": "set_stage_sample",
         "parameters": [
           {
@@ -4969,7 +4969,7 @@
           {
             "name": "q",
             "in": "query",
-            "description": "Potongan nama atau email.",
+            "description": "Part of a name or email.",
             "required": false,
             "schema": {
               "type": "string"
@@ -4978,7 +4978,7 @@
           {
             "name": "page",
             "in": "query",
-            "description": "Mulai dari 1.",
+            "description": "Starts at 1.",
             "required": false,
             "schema": {
               "type": "integer",
@@ -5390,7 +5390,7 @@
         }
       },
       "put": {
-        "summary": "Mengganti semua cakupan. Peran tanpa cakupan berlaku untuk semua kegiatan dan wilayah.",
+        "summary": "Replaces all scopes. A role without scopes applies to every campaign and region.",
         "operationId": "set_scopes",
         "parameters": [
           {
@@ -5589,7 +5589,7 @@
     },
     "/v1/workers/{id}/account": {
       "post": {
-        "summary": "Membuat akun masuk untuk petugas atau pengawas.",
+        "summary": "Creates a sign-in account for a field worker or supervisor.",
         "operationId": "create_worker_account",
         "parameters": [
           {
@@ -5638,6 +5638,26 @@
   },
   "components": {
     "schemas": {
+      "Accepted": {
+        "type": "object",
+        "description": "Server reply. The sender may delete its copy after receiving this.",
+        "required": [
+          "accepted",
+          "last_seq"
+        ],
+        "properties": {
+          "accepted": {
+            "type": "integer",
+            "description": "Number of events that had not been received before.",
+            "minimum": 0
+          },
+          "last_seq": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Sequence number of the last event in this document."
+          }
+        }
+      },
       "AccessLink": {
         "type": "object",
         "required": [
@@ -5701,7 +5721,7 @@
             "oneOf": [
               {
                 "$ref": "#/components/schemas/Status",
-                "description": "Status dokumen, khusus tautan unik."
+                "description": "Document status, for unique links only."
               },
               {
                 "type": "null"
@@ -5711,11 +5731,11 @@
           "submitted": {
             "type": "integer",
             "format": "int64",
-            "description": "Dokumen yang sudah terkirim lewat tautan ini."
+            "description": "Documents submitted through this link."
           },
           "token": {
             "type": "string",
-            "description": "Bagian akhir alamat tautan. Bersifat rahasia untuk tautan unik."
+            "description": "Last part of the link address. Secret for unique links."
           },
           "unit_id": {
             "type": [
@@ -5747,7 +5767,7 @@
       },
       "Alert": {
         "type": "object",
-        "description": "Setiap peringatan disertai langkah berikutnya.",
+        "description": "Every alert comes with its next step.",
         "required": [
           "kind",
           "text",
@@ -5789,20 +5809,25 @@
           "pola_isian"
         ]
       },
-      "Answers": {
+      "AnswerEvent": {
         "type": "object",
-        "description": "Isian terkini beserta kuesionernya.",
         "required": [
-          "source",
-          "isian"
+          "id",
+          "when",
+          "change"
         ],
         "properties": {
-          "isian": {
-            "type": "object"
+          "change": {
+            "$ref": "#/components/schemas/Change"
           },
-          "source": {
+          "id": {
             "type": "string",
-            "description": "Teks kuesioner versi yang dipakai dokumen ini."
+            "format": "uuid"
+          },
+          "when": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Clock of the device used to fill in the form."
           }
         }
       },
@@ -5822,7 +5847,7 @@
             "items": {
               "type": "string"
             },
-            "description": "Kode di berkas yang tidak ada di master wilayah."
+            "description": "Codes in the file that do not exist in the region master data."
           }
         }
       },
@@ -5875,7 +5900,7 @@
         "oneOf": [
           {
             "type": "object",
-            "description": "Dibagi rata menurut beban dan kedekatan wilayah.",
+            "description": "Split evenly by workload and region proximity.",
             "required": [
               "mode"
             ],
@@ -5890,7 +5915,7 @@
           },
           {
             "type": "object",
-            "description": "Kolom `unit` dan `petugas`.",
+            "description": "Columns `unit` and `petugas`.",
             "required": [
               "csv",
               "mode"
@@ -5909,7 +5934,7 @@
           },
           {
             "type": "object",
-            "description": "Semua unit yang belum dibagi di satu wilayah.",
+            "description": "Every unassigned unit in one region.",
             "required": [
               "region",
               "to",
@@ -5960,7 +5985,7 @@
           },
           "unassigned": {
             "type": "integer",
-            "description": "Sasaran yang belum dipegang siapa pun.",
+            "description": "Targets nobody holds yet.",
             "minimum": 0
           },
           "workers": {
@@ -6185,7 +6210,7 @@
                 "items": {
                   "type": "string"
                 },
-                "description": "Awalan kode wilayah kerja; kosong berarti semua."
+                "description": "Region code prefixes of the work area; empty means all."
               },
               "stages": {
                 "type": "array",
@@ -6282,7 +6307,7 @@
               "null"
             ],
             "format": "uuid",
-            "description": "Unit bernama sama di wilayah yang sama, bila ada tepat satu."
+            "description": "The unit with the same name in the same region, if there is exactly one."
           }
         }
       },
@@ -6307,6 +6332,114 @@
             }
           }
         ]
+      },
+      "Change": {
+        "oneOf": [
+          {
+            "type": "object",
+            "required": [
+              "variable",
+              "kind"
+            ],
+            "properties": {
+              "answer": {
+                "type": [
+                  "object",
+                  "null"
+                ],
+                "description": "Empty means the answer is removed."
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "jawab"
+                ]
+              },
+              "roster": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "row": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "variable": {
+                "type": "string"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "roster",
+              "row",
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "tambah_baris"
+                ]
+              },
+              "roster": {
+                "type": "string"
+              },
+              "row": {
+                "type": "string"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "roster",
+              "row",
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "hapus_baris"
+                ]
+              },
+              "roster": {
+                "type": "string"
+              },
+              "row": {
+                "type": "string"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "key",
+              "text",
+              "kind"
+            ],
+            "properties": {
+              "key": {
+                "type": "string"
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "alasan"
+                ]
+              },
+              "text": {
+                "type": "string"
+              }
+            }
+          }
+        ],
+        "description": "One change to a response. All references use stable IDs, not codes."
       },
       "ChangePasswordRequest": {
         "type": "object",
@@ -6346,7 +6479,7 @@
           "to": {
             "type": "string",
             "format": "uuid",
-            "description": "Pewawancara ulang; dokumennya sendiri tidak akan terpilih."
+            "description": "The re-interviewer; their own documents are never picked."
           }
         }
       },
@@ -6371,7 +6504,7 @@
           "valid_to": {
             "type": "string",
             "format": "date",
-            "description": "Hari pertama wilayah ini tidak berlaku lagi."
+            "description": "First day on which this region is no longer valid."
           }
         }
       },
@@ -6430,7 +6563,7 @@
           "sent": {
             "type": "integer",
             "format": "int64",
-            "description": "Terkirim, termasuk yang sedang dan sudah diperiksa."
+            "description": "Submitted, including those under review and already reviewed."
           },
           "target": {
             "type": "integer",
@@ -6467,7 +6600,7 @@
         "properties": {
           "temporary_password": {
             "type": "string",
-            "description": "Hanya ditampilkan sekali; wajib diganti saat pertama masuk."
+            "description": "Shown only once; must be changed at first sign-in."
           },
           "user": {
             "$ref": "#/components/schemas/User"
@@ -6523,7 +6656,7 @@
           "expected_pct": {
             "type": "number",
             "format": "double",
-            "description": "Persentase yang seharusnya sudah tercapai menurut jadwal."
+            "description": "Percentage that should have been reached according to the schedule."
           },
           "regions": {
             "type": "array",
@@ -6547,7 +6680,7 @@
               "string",
               "null"
             ],
-            "description": "Kode unit yang cocok; kosong untuk menyimpan isian terpisah."
+            "description": "Code of the matching unit; empty to keep the response separate."
           }
         }
       },
@@ -6557,26 +6690,6 @@
           "disetujui",
           "dikembalikan"
         ]
-      },
-      "Diterima": {
-        "type": "object",
-        "description": "Balasan server. Pengirim boleh menghapus salinannya setelah menerima ini.",
-        "required": [
-          "baru",
-          "urutan"
-        ],
-        "properties": {
-          "baru": {
-            "type": "integer",
-            "description": "Jumlah peristiwa yang belum pernah diterima sebelumnya.",
-            "minimum": 0
-          },
-          "urutan": {
-            "type": "integer",
-            "format": "int64",
-            "description": "Nomor urut peristiwa terakhir di dokumen ini."
-          }
-        }
       },
       "Document": {
         "type": "object",
@@ -6630,7 +6743,7 @@
           },
           "kind": {
             "type": "string",
-            "description": "`utama` atau `ulang`."
+            "description": "`utama` or `ulang`."
           },
           "outcome": {
             "type": [
@@ -6675,6 +6788,23 @@
           }
         }
       },
+      "DocumentAnswers": {
+        "type": "object",
+        "description": "The current response together with its questionnaire.",
+        "required": [
+          "source",
+          "answers"
+        ],
+        "properties": {
+          "answers": {
+            "type": "object"
+          },
+          "source": {
+            "type": "string",
+            "description": "Text of the questionnaire version this document uses."
+          }
+        }
+      },
       "DocumentDetail": {
         "type": "object",
         "required": [
@@ -6690,19 +6820,19 @@
         ],
         "properties": {
           "answers": {
-            "$ref": "#/components/schemas/Answers"
+            "$ref": "#/components/schemas/DocumentAnswers"
           },
           "can_edit": {
             "type": "boolean",
-            "description": "Boleh mengisi saat ini."
+            "description": "May fill in right now."
           },
           "can_reopen": {
             "type": "boolean",
-            "description": "Boleh membuka kembali dokumen final."
+            "description": "May reopen a final document."
           },
           "can_review": {
             "type": "boolean",
-            "description": "Boleh memeriksa, sesuai peran dan wilayah."
+            "description": "May review, given role and region."
           },
           "changes": {
             "type": "array",
@@ -6718,7 +6848,7 @@
             "items": {
               "$ref": "#/components/schemas/Flag"
             },
-            "description": "Hanya untuk pemeriksa."
+            "description": "For reviewers only."
           },
           "holder_name": {
             "type": [
@@ -6773,7 +6903,7 @@
                 "items": {
                   "$ref": "#/components/schemas/Flag"
                 },
-                "description": "Hanya untuk pemeriksa."
+                "description": "For reviewers only."
               },
               "holder_name": {
                 "type": [
@@ -6908,7 +7038,7 @@
               "null"
             ],
             "format": "uuid",
-            "description": "Kerangka beku, wajib untuk penarikan unit."
+            "description": "Frozen frame, required for drawing units."
           },
           "method": {
             "$ref": "#/components/schemas/Method"
@@ -6916,7 +7046,7 @@
           "n": {
             "type": "integer",
             "format": "int32",
-            "description": "Jumlah sampel: keseluruhan, per strata, atau per blok, tergantung metode.",
+            "description": "Sample size: overall, per stratum, or per block, depending on the method.",
             "minimum": 0
           },
           "name": {
@@ -6928,11 +7058,11 @@
               "null"
             ],
             "format": "uuid",
-            "description": "Penarikan blok, khusus dua tahap."
+            "description": "The block draw, for two-stage only."
           },
           "per_stratum": {
             "type": "object",
-            "description": "Jumlah khusus per strata; strata lain memakai `n`.",
+            "description": "Specific sizes per stratum; other strata use `n`.",
             "additionalProperties": {
               "type": "integer",
               "format": "int32",
@@ -6952,7 +7082,7 @@
               "string",
               "null"
             ],
-            "description": "Untuk mengulang penarikan; kosong berarti dibuatkan."
+            "description": "For repeating a draw; empty means one is generated."
           },
           "target": {
             "$ref": "#/components/schemas/SampleTarget"
@@ -6961,7 +7091,7 @@
       },
       "Duplicate": {
         "type": "object",
-        "description": "Dua unit yang mungkin sama. Pengawas yang memutuskan.",
+        "description": "Two units that may be the same. The supervisor decides.",
         "required": [
           "unit_a",
           "unit_b",
@@ -7038,11 +7168,11 @@
           },
           "resume_code": {
             "type": "string",
-            "description": "Kode pribadi, bila diminta."
+            "description": "Personal code, if asked for."
           },
           "token": {
             "type": "string",
-            "description": "Bagian akhir alamat tautan, atau kosong bila memakai kode akses."
+            "description": "Last part of the link address, or empty when using an access code."
           }
         }
       },
@@ -7050,23 +7180,23 @@
         "oneOf": [
           {
             "type": "object",
-            "description": "Isi data diri dulu.",
+            "description": "Fill in personal details first.",
             "required": [
-              "kegiatan",
-              "verifikasi",
-              "langkah"
+              "campaign",
+              "verification",
+              "step"
             ],
             "properties": {
-              "kegiatan": {
+              "campaign": {
                 "type": "string"
               },
-              "langkah": {
+              "step": {
                 "type": "string",
                 "enum": [
                   "data_diri"
                 ]
               },
-              "verifikasi": {
+              "verification": {
                 "$ref": "#/components/schemas/Verification"
               }
             }
@@ -7074,10 +7204,10 @@
           {
             "type": "object",
             "required": [
-              "langkah"
+              "step"
             ],
             "properties": {
-              "langkah": {
+              "step": {
                 "type": "string",
                 "enum": [
                   "kode_pribadi"
@@ -7090,21 +7220,21 @@
             "required": [
               "token",
               "expires_at",
-              "langkah"
+              "step"
             ],
             "properties": {
               "expires_at": {
                 "type": "string",
                 "format": "date-time"
               },
-              "kode_pribadi": {
+              "personal_code": {
                 "type": [
                   "string",
                   "null"
                 ],
-                "description": "Hanya ada saat pertama kali; perlu dicatat responden."
+                "description": "Only present the first time; the respondent needs to write it down."
               },
-              "langkah": {
+              "step": {
                 "type": "string",
                 "enum": [
                   "sesi"
@@ -7126,11 +7256,11 @@
         "properties": {
           "code": {
             "type": "string",
-            "description": "Tetap antarversi, untuk dibaca program."
+            "description": "Stable across versions, meant for programs."
           },
           "message": {
             "type": "string",
-            "description": "Untuk ditampilkan ke pengguna."
+            "description": "Meant to be shown to users."
           }
         }
       },
@@ -7160,14 +7290,14 @@
           },
           "purpose": {
             "type": "string",
-            "description": "Wajib untuk data terbatas dan rahasia."
+            "description": "Required for restricted and confidential data."
           },
           "quasi": {
             "type": "array",
             "items": {
               "type": "string"
             },
-            "description": "Kode variabel yang bila digabung bisa mengenali orang, misalnya umur dan pekerjaan."
+            "description": "Codes of variables that could identify a person when combined, such as age and occupation."
           }
         }
       },
@@ -7230,7 +7360,7 @@
             "items": {
               "$ref": "#/components/schemas/VersionSummary"
             },
-            "description": "Terbaru di depan."
+            "description": "Newest first."
           }
         }
       },
@@ -7252,7 +7382,7 @@
               "null"
             ],
             "format": "int32",
-            "description": "Nomor versi yang masih draf."
+            "description": "Number of the version that is still a draft."
           },
           "id": {
             "type": "string",
@@ -7264,7 +7394,7 @@
               "null"
             ],
             "format": "int32",
-            "description": "Nomor versi terbit terakhir."
+            "description": "Number of the last published version."
           },
           "title": {
             "type": "string"
@@ -7292,7 +7422,7 @@
               "string",
               "null"
             ],
-            "description": "Teks versi terbit sebelumnya, untuk memeriksa kecocokan data lama."
+            "description": "Text of the previously published version, for checking compatibility with existing data."
           },
           "published_at": {
             "type": [
@@ -7387,7 +7517,7 @@
             "$ref": "#/components/schemas/AuthorKind"
           },
           "change": {
-            "$ref": "#/components/schemas/Perubahan"
+            "$ref": "#/components/schemas/Change"
           },
           "seq": {
             "type": "integer",
@@ -7440,7 +7570,7 @@
         "properties": {
           "geojson": {
             "type": "string",
-            "description": "FeatureCollection dengan `properties.kode`."
+            "description": "FeatureCollection with `properties.kode`."
           }
         }
       },
@@ -7453,7 +7583,7 @@
         "properties": {
           "csv": {
             "type": "string",
-            "description": "Kolom: kode, label."
+            "description": "Columns: kode, label."
           },
           "title": {
             "type": "string"
@@ -7469,12 +7599,12 @@
         "properties": {
           "csv": {
             "type": "string",
-            "description": "Kolom: kode, nama, tingkat; opsional: strata, ukuran."
+            "description": "Columns: kode, nama, tingkat; optional: strata, ukuran."
           },
           "valid_from": {
             "type": "string",
             "format": "date",
-            "description": "Berlaku mulai tanggal ini."
+            "description": "Valid from this date."
           }
         }
       },
@@ -7508,7 +7638,7 @@
         "properties": {
           "csv": {
             "type": "string",
-            "description": "Kolom: kode, wilayah, nama; opsional: jenis, alamat, email, telepon, strata, ukuran,\nlintang, bujur."
+            "description": "Columns: kode, wilayah, nama; optional: jenis, alamat, email, telepon, strata, ukuran,\nlintang, bujur."
           }
         }
       },
@@ -7526,7 +7656,7 @@
       },
       "Invitation": {
         "type": "object",
-        "description": "Isi undangan untuk satu unit.",
+        "description": "Contents of the invitation for one unit.",
         "required": [
           "link_id",
           "unit_id",
@@ -7538,7 +7668,7 @@
         "properties": {
           "code": {
             "type": "string",
-            "description": "Kode akses untuk diketik dari surat."
+            "description": "Access code to type from the letter."
           },
           "done": {
             "type": "boolean"
@@ -7593,7 +7723,7 @@
             }
           }
         ],
-        "description": "Satu baris berkas undangan, untuk dicetak menjadi surat."
+        "description": "One row of the invitation file, to be printed as a letter."
       },
       "Invite": {
         "type": "object",
@@ -7667,7 +7797,7 @@
           },
           "ready": {
             "type": "boolean",
-            "description": "Berkasnya masih tersimpan."
+            "description": "The file is still stored."
           },
           "requested_at": {
             "type": "string",
@@ -7690,7 +7820,7 @@
               "null"
             ],
             "format": "int32",
-            "description": "Dokumen yang sebagian nilainya dikosongkan karena terlalu mudah dikenali."
+            "description": "Documents with some values blanked because they were too easy to recognise."
           }
         }
       },
@@ -7723,23 +7853,9 @@
           "gagal"
         ]
       },
-      "Kiriman": {
-        "type": "object",
-        "required": [
-          "peristiwa"
-        ],
-        "properties": {
-          "peristiwa": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/Peristiwa"
-            }
-          }
-        }
-      },
       "Letter": {
         "type": "object",
-        "description": "Surat tugas beserta kode QR untuk memeriksa keasliannya.",
+        "description": "Assignment letter with a QR code for verifying its authenticity.",
         "required": [
           "letter_no",
           "worker_code",
@@ -7761,7 +7877,7 @@
           },
           "token": {
             "type": "string",
-            "description": "Bagian akhir alamat halaman pemeriksaan."
+            "description": "Last part of the verification page address."
           },
           "valid_until": {
             "type": "string",
@@ -7849,7 +7965,7 @@
             "properties": {
               "configured": {
                 "type": "boolean",
-                "description": "Tanpa server surel, pesan hanya menunggu di antrean."
+                "description": "Without a mail server, messages just wait in the queue."
               }
             }
           }
@@ -7878,7 +7994,7 @@
               },
               "two_factor": {
                 "type": "boolean",
-                "description": "Autentikasi dua faktor aktif."
+                "description": "Two-factor authentication is active."
               }
             }
           }
@@ -7917,7 +8033,7 @@
       },
       "Needs": {
         "type": "string",
-        "description": "Satu hal yang harus diselesaikan sebelum akun bisa dipakai.",
+        "description": "The one thing that must be completed before the account can be used.",
         "enum": [
           "kode",
           "ganti_sandi",
@@ -7936,11 +8052,11 @@
               "null"
             ],
             "format": "uuid",
-            "description": "Wajib untuk pengawas, supaya aksesnya terbatas pada satu kegiatan."
+            "description": "Required for supervisors, so their access is limited to one campaign."
           },
           "region_code": {
             "type": "string",
-            "description": "Awalan kode wilayah yang boleh dilihat pengawas; kosong berarti semua."
+            "description": "Region code prefixes the supervisor may view; empty means all."
           },
           "role": {
             "$ref": "#/components/schemas/StaffRole"
@@ -7966,7 +8082,7 @@
               "null"
             ],
             "format": "uuid",
-            "description": "Menyalin tahap, target, wilayah kerja, dan ambang dari kegiatan ini."
+            "description": "Copies stages, targets, work area, and thresholds from this campaign."
           },
           "ends_on": {
             "type": "string",
@@ -8013,7 +8129,7 @@
         "properties": {
           "code": {
             "type": "string",
-            "description": "Huruf, angka, dan garis bawah; tidak bisa diubah setelah dibuat."
+            "description": "Letters, digits, and underscores; cannot be changed once created."
           },
           "template": {
             "$ref": "#/components/schemas/Template"
@@ -8065,7 +8181,7 @@
           "id": {
             "type": "string",
             "format": "uuid",
-            "description": "Dari perangkat, sehingga kiriman ulang tidak membuat unit ganda."
+            "description": "Set by the device, so resending does not create duplicate units."
           },
           "identity": {
             "$ref": "#/components/schemas/Identity"
@@ -8122,7 +8238,7 @@
         "properties": {
           "close": {
             "type": "boolean",
-            "description": "Kasus ditutup sebagai tanpa respons."
+            "description": "The case is closed as non-response."
           },
           "note": {
             "type": "string"
@@ -8161,7 +8277,7 @@
         "properties": {
           "require_two_factor": {
             "type": "boolean",
-            "description": "Semua akun internal wajib memakai autentikasi dua faktor."
+            "description": "Every internal account must use two-factor authentication."
           }
         }
       },
@@ -8177,7 +8293,7 @@
       },
       "Package": {
         "type": "object",
-        "description": "Semua yang dibutuhkan petugas untuk bekerja tanpa jaringan.",
+        "description": "Everything a worker needs to work without a network.",
         "required": [
           "forms",
           "items"
@@ -8201,14 +8317,14 @@
               "null"
             ],
             "format": "int32",
-            "description": "Halaman berikutnya, bila masih ada.",
+            "description": "The next page, if there is more.",
             "minimum": 0
           }
         }
       },
       "PackageForm": {
         "type": "object",
-        "description": "Kuesioner satu versi, dikirim sekali untuk semua dokumen yang memakainya.",
+        "description": "One questionnaire version, sent once for all documents that use it.",
         "required": [
           "form_id",
           "version",
@@ -8232,9 +8348,12 @@
         "type": "object",
         "required": [
           "document",
-          "isian"
+          "answers"
         ],
         "properties": {
+          "answers": {
+            "type": "object"
+          },
           "deadline": {
             "type": [
               "string",
@@ -8244,9 +8363,6 @@
           },
           "document": {
             "$ref": "#/components/schemas/Document"
-          },
-          "isian": {
-            "type": "object"
           },
           "unit": {
             "oneOf": [
@@ -8277,7 +8393,7 @@
           "uniformity": {
             "type": "number",
             "format": "double",
-            "description": "Rata-rata bagian jawaban tersering; satu berarti semua responden menjawab sama."
+            "description": "Average share of the most frequent answer; one means every respondent answered the same."
           },
           "unknown_share": {
             "type": "number",
@@ -8291,136 +8407,6 @@
             "format": "uuid"
           }
         }
-      },
-      "Peristiwa": {
-        "type": "object",
-        "required": [
-          "id",
-          "waktu",
-          "perubahan"
-        ],
-        "properties": {
-          "id": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "perubahan": {
-            "$ref": "#/components/schemas/Perubahan"
-          },
-          "waktu": {
-            "type": "string",
-            "format": "date-time",
-            "description": "Jam di perangkat pengisi."
-          }
-        }
-      },
-      "Perubahan": {
-        "oneOf": [
-          {
-            "type": "object",
-            "required": [
-              "variabel",
-              "jenis"
-            ],
-            "properties": {
-              "baris": {
-                "type": [
-                  "string",
-                  "null"
-                ]
-              },
-              "jawaban": {
-                "type": [
-                  "object",
-                  "null"
-                ],
-                "description": "Kosong berarti jawabannya dihapus."
-              },
-              "jenis": {
-                "type": "string",
-                "enum": [
-                  "jawab"
-                ]
-              },
-              "roster": {
-                "type": [
-                  "string",
-                  "null"
-                ]
-              },
-              "variabel": {
-                "type": "string"
-              }
-            }
-          },
-          {
-            "type": "object",
-            "required": [
-              "roster",
-              "baris",
-              "jenis"
-            ],
-            "properties": {
-              "baris": {
-                "type": "string"
-              },
-              "jenis": {
-                "type": "string",
-                "enum": [
-                  "tambah_baris"
-                ]
-              },
-              "roster": {
-                "type": "string"
-              }
-            }
-          },
-          {
-            "type": "object",
-            "required": [
-              "roster",
-              "baris",
-              "jenis"
-            ],
-            "properties": {
-              "baris": {
-                "type": "string"
-              },
-              "jenis": {
-                "type": "string",
-                "enum": [
-                  "hapus_baris"
-                ]
-              },
-              "roster": {
-                "type": "string"
-              }
-            }
-          },
-          {
-            "type": "object",
-            "required": [
-              "kunci",
-              "teks",
-              "jenis"
-            ],
-            "properties": {
-              "jenis": {
-                "type": "string",
-                "enum": [
-                  "alasan"
-                ]
-              },
-              "kunci": {
-                "type": "string"
-              },
-              "teks": {
-                "type": "string"
-              }
-            }
-          }
-        ],
-        "description": "Satu perubahan pada isian. Semua rujukan memakai ID tetap, bukan kode."
       },
       "PickStatus": {
         "type": "string",
@@ -8443,7 +8429,7 @@
             "properties": {
               "qr_svg": {
                 "type": "string",
-                "description": "Menuju halaman pemeriksaan surat tugas."
+                "description": "Points to the assignment letter verification page."
               }
             }
           }
@@ -8505,7 +8491,7 @@
             "items": {
               "type": "string"
             },
-            "description": "Hanya tampil sekali."
+            "description": "Shown only once."
           }
         }
       },
@@ -8617,7 +8603,7 @@
             "items": {
               "$ref": "#/components/schemas/Region"
             },
-            "description": "Dari provinsi sampai wilayah yang dibuka."
+            "description": "From the province down to the opened region."
           }
         }
       },
@@ -8694,7 +8680,7 @@
             "items": {
               "type": "string"
             },
-            "description": "ID variabel yang berbeda."
+            "description": "IDs of the variables that differ."
           },
           "matched": {
             "type": [
@@ -8774,7 +8760,7 @@
         ],
         "properties": {
           "answers": {
-            "$ref": "#/components/schemas/Answers"
+            "$ref": "#/components/schemas/DocumentAnswers"
           },
           "campaign": {
             "type": "string"
@@ -8787,7 +8773,7 @@
             "items": {
               "$ref": "#/components/schemas/ReviewNote"
             },
-            "description": "Catatan pemeriksa bila isian dikembalikan."
+            "description": "Reviewer notes when the response was returned."
           },
           "status": {
             "$ref": "#/components/schemas/Status"
@@ -8927,7 +8913,7 @@
           "weight": {
             "type": "number",
             "format": "double",
-            "description": "Penimbang dasar: satu dibagi peluang terpilih."
+            "description": "Base weight: one divided by the selection probability."
           }
         }
       },
@@ -8941,7 +8927,7 @@
           "revision": {
             "type": "integer",
             "format": "int32",
-            "description": "Revisi yang diubah; ditolak bila sudah ada yang lebih baru."
+            "description": "The revision being changed; rejected if there is a newer one."
           },
           "source": {
             "type": "string"
@@ -8969,7 +8955,7 @@
         "properties": {
           "outside": {
             "type": "boolean",
-            "description": "Titiknya di luar poligon blok sensus."
+            "description": "The point is outside the census block polygon."
           },
           "unit": {
             "$ref": "#/components/schemas/Unit"
@@ -8988,11 +8974,11 @@
               "null"
             ],
             "format": "uuid",
-            "description": "Kosong berarti semua kegiatan."
+            "description": "Empty means every campaign."
           },
           "region_code": {
             "type": "string",
-            "description": "Awalan kode wilayah; kosong berarti semua wilayah."
+            "description": "Region code prefix; empty means every region."
           },
           "role": {
             "$ref": "#/components/schemas/Role"
@@ -9009,11 +8995,11 @@
         "properties": {
           "base_url": {
             "type": "string",
-            "description": "Alamat dasar halaman responden, misalnya `https://isi.contoh.id`."
+            "description": "Base address of the respondent pages, for example `https://isi.contoh.id`."
           },
           "body": {
             "type": "string",
-            "description": "Boleh memuat {nama}, {tautan}, {kode}, dan {batas}."
+            "description": "May contain {nama}, {tautan}, {kode}, and {batas}."
           },
           "subject": {
             "type": "string"
@@ -9033,7 +9019,7 @@
           },
           "without_email": {
             "type": "integer",
-            "description": "Undangan yang belum selesai tetapi unitnya tidak punya email.",
+            "description": "Unfinished invitations whose unit has no email.",
             "minimum": 0
           }
         }
@@ -9051,7 +9037,7 @@
           },
           "token": {
             "type": "string",
-            "description": "Token rahasia; server hanya menyimpan hash-nya."
+            "description": "Secret token; the server only stores its hash."
           }
         }
       },
@@ -9093,7 +9079,7 @@
               "null"
             ],
             "format": "uuid",
-            "description": "Unit yang ganda; kosong berarti keduanya memang berbeda."
+            "description": "The duplicate unit; empty means the two really are different."
           },
           "unit_a": {
             "type": "string",
@@ -9265,7 +9251,7 @@
           "target": {
             "type": "integer",
             "format": "int64",
-            "description": "Jumlah target semua wilayah."
+            "description": "Sum of the targets of all regions."
           }
         }
       },
@@ -9357,7 +9343,7 @@
           },
           "token": {
             "type": "string",
-            "description": "Bagian akhir alamat tautan generik."
+            "description": "Last part of the generic link address."
           }
         }
       },
@@ -9405,6 +9391,20 @@
           },
           "to_status": {
             "$ref": "#/components/schemas/Status"
+          }
+        }
+      },
+      "Submission": {
+        "type": "object",
+        "required": [
+          "events"
+        ],
+        "properties": {
+          "events": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AnswerEvent"
+            }
           }
         }
       },
@@ -9478,7 +9478,7 @@
               "type": "string",
               "format": "uuid"
             },
-            "description": "ID petugas; mengganti anggota yang lama."
+            "description": "Worker IDs; replaces the previous members."
           },
           "name": {
             "type": "string"
@@ -9492,54 +9492,55 @@
       "Template": {
         "type": "string",
         "enum": [
+          "kosong",
           "kerangka",
           "pendataan_keluarga"
         ]
       },
       "Thresholds": {
         "type": "object",
-        "description": "Batas peringatan dasbor. Nilai awalnya mengikuti dokumen rancangan.",
+        "description": "Dashboard alert thresholds. The defaults follow the design document.",
         "properties": {
           "behind_pct": {
             "type": "number",
             "format": "double",
-            "description": "Tertinggal dari jadwal, dalam persen.",
+            "description": "Behind schedule, in percent.",
             "default": 15.0
           },
           "distance_m": {
             "type": "number",
             "format": "double",
-            "description": "Jarak titik wawancara ke titik unit, dalam meter.",
+            "description": "Distance from the interview location to the unit location, in metres.",
             "default": 100.0
           },
           "fast_percentile": {
             "type": "number",
             "format": "double",
-            "description": "Persentil durasi yang dianggap terlalu cepat.",
+            "description": "Duration percentile considered too fast.",
             "default": 5.0
           },
           "nonresponse_ratio": {
             "type": "number",
             "format": "double",
-            "description": "Tanpa respons dibanding rata-rata kabupatennya.",
+            "description": "Non-response compared with the regency average.",
             "default": 2.0
           },
           "queue_days": {
             "type": "number",
             "format": "double",
-            "description": "Lama dokumen menunggu diperiksa, dalam hari.",
+            "description": "Time a document waits for review, in days.",
             "default": 3.0
           },
           "returned_pct": {
             "type": "number",
             "format": "double",
-            "description": "Dokumen dikembalikan, dalam persen dari yang diperiksa.",
+            "description": "Returned documents, as a percentage of those reviewed.",
             "default": 20.0
           },
           "silent_hours": {
             "type": "number",
             "format": "double",
-            "description": "Lama tanpa kiriman, dalam jam.",
+            "description": "Time without submissions, in hours.",
             "default": 48.0
           }
         }
@@ -9747,7 +9748,7 @@
       "Upload": {
         "allOf": [
           {
-            "$ref": "#/components/schemas/Kiriman"
+            "$ref": "#/components/schemas/Submission"
           },
           {
             "type": "object",
@@ -9774,7 +9775,7 @@
               "string",
               "null"
             ],
-            "description": "Alasan penolakan. Perangkat harus tetap menyimpan salinannya."
+            "description": "Reason for the rejection. The device must keep its copy."
           },
           "response_id": {
             "type": "string",
@@ -9786,7 +9787,7 @@
               "null"
             ],
             "format": "int64",
-            "description": "Nomor urut peristiwa terakhir di server; kosong bila ditolak."
+            "description": "Sequence number of the last event on the server; empty when rejected."
           }
         }
       },
@@ -9932,7 +9933,7 @@
           "campaigns": {
             "type": "integer",
             "format": "int64",
-            "description": "Jumlah kegiatan yang pernah diikuti sebagai petugas diterima."
+            "description": "Number of campaigns joined as an accepted worker."
           },
           "code": {
             "type": "string"
@@ -10020,7 +10021,7 @@
               "null"
             ],
             "format": "double",
-            "description": "Rata-rata waktu aktif per dokumen terkirim, dalam menit."
+            "description": "Average active time per submitted document, in minutes."
           },
           "name": {
             "type": "string"

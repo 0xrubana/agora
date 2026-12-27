@@ -1,22 +1,22 @@
-//! M07 Algoritma penarikan sampel, tanpa I/O.
+//! M07 Sampling algorithms, free of I/O.
 //!
-//! Semua penarikan hanya bergantung pada kerangka, parameter, dan benih, sehingga bisa
-//! diulang persis. Setiap perubahan yang mengubah hasil wajib menaikkan [`ALGORITHM`].
+//! Every draw depends only on the frame, the parameters, and the seed, so it can be repeated
+//! exactly. Any change that alters the results must bump [`ALGORITHM`].
 
 use sha2::{Digest, Sha256};
 
 pub const ALGORITHM: &str = "agora-1";
 
-/// Pembangkit acak dari SHA-256(benih, pencacah). Sengaja sederhana, supaya mudah ditulis
-/// ulang di perangkat statistik lain untuk pemeriksaan.
+/// Random generator based on SHA-256(seed, counter). Deliberately simple, so it is easy to rewrite
+/// in other statistics software for verification.
 pub struct Rng {
     seed: [u8; 32],
     counter: u64,
 }
 
 impl Rng {
-    /// `label` memisahkan bagian penarikan, misalnya kode strata atau blok, sehingga satu blok
-    /// bisa ditarik sendiri dengan hasil yang sama.
+    /// `label` separates parts of a draw, for example a stratum or block code, so a single block
+    /// can be drawn on its own with the same result.
     pub fn new(seed: u64, label: &str) -> Self {
         let mut hash = Sha256::new();
         hash.update(seed.to_be_bytes());
@@ -33,15 +33,15 @@ impl Rng {
         hash.update(self.counter.to_be_bytes());
         self.counter += 1;
         let bytes: [u8; 32] = hash.finalize().into();
-        u64::from_be_bytes(bytes[..8].try_into().expect("delapan bita"))
+        u64::from_be_bytes(bytes[..8].try_into().expect("eight bytes"))
     }
 
-    /// Seragam di [0, 1).
+    /// Uniform on [0, 1).
     fn unit(&mut self) -> f64 {
         (self.next_u64() >> 11) as f64 / (1u64 << 53) as f64
     }
 
-    /// Seragam di 0..n, tanpa bias sisa bagi.
+    /// Uniform on 0..n, without modulo bias.
     fn below(&mut self, n: u64) -> u64 {
         let zone = u64::MAX - u64::MAX % n;
         loop {
@@ -55,20 +55,20 @@ impl Rng {
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Pick {
-    /// Posisi di kerangka.
+    /// Position in the frame.
     pub index: usize,
-    /// Peluang terpilih sebagai sampel utama.
+    /// Probability of being selected as a main sample.
     pub probability: f64,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Selection {
     pub main: Vec<Pick>,
-    /// Cadangan, urut giliran. Peluangnya mengikuti unit utama yang kelak digantikan.
+    /// Reserves, in order of use. Their probability follows the main unit they eventually replace.
     pub reserve: Vec<usize>,
 }
 
-/// Acak sederhana tanpa pengembalian.
+/// Simple random sampling without replacement.
 pub fn simple(rng: &mut Rng, total: usize, n: usize, reserve: usize) -> Selection {
     let n = n.min(total);
     let order = shuffle(rng, (0..total).collect(), n + reserve);
@@ -84,7 +84,7 @@ pub fn simple(rng: &mut Rng, total: usize, n: usize, reserve: usize) -> Selectio
     }
 }
 
-/// Fisher-Yates untuk `n` posisi pertama saja.
+/// Fisher-Yates for the first `n` positions only.
 fn shuffle(rng: &mut Rng, mut items: Vec<usize>, n: usize) -> Vec<usize> {
     let n = n.min(items.len());
     for i in 0..n {
@@ -105,7 +105,7 @@ fn with_reserve(rng: &mut Rng, main: Vec<Pick>, total: usize, reserve: usize) ->
     }
 }
 
-/// Sistematik dengan interval pecahan, sehingga peluangnya tepat n/N untuk N berapa pun.
+/// Systematic with a fractional interval, so the probability is exactly n/N for any N.
 pub fn systematic(rng: &mut Rng, total: usize, n: usize, reserve: usize) -> Selection {
     let n = n.min(total);
     if n == 0 {
@@ -120,9 +120,9 @@ pub fn systematic(rng: &mut Rng, total: usize, n: usize, reserve: usize) -> Sele
     with_reserve(rng, (0..n).map(pick).collect(), total, reserve)
 }
 
-/// PPS sistematik: peluang sebanding dengan ukuran, `n × ukuran / total`. Yang peluangnya
-/// mencapai satu diambil pasti, lalu sisanya ditarik ulang dari unit yang tersisa. Unit
-/// berukuran nol tidak bisa terpilih.
+/// Systematic PPS: probability proportional to size, `n × size / total`. Units whose probability
+/// reaches one are taken with certainty, then the rest is drawn again from the remaining units.
+/// Units of size zero cannot be selected.
 pub fn pps_systematic(rng: &mut Rng, sizes: &[f64], n: usize, reserve: usize) -> Selection {
     let eligible = sizes.iter().filter(|s| **s > 0.0).count();
     let n = n.min(eligible);
@@ -182,7 +182,7 @@ pub fn pps_systematic(rng: &mut Rng, sizes: &[f64], n: usize, reserve: usize) ->
             next += interval;
         }
     }
-    // Pembulatan bisa menaruh titik terakhir tepat di ujung.
+    // Rounding can put the last point exactly at the edge.
     if let Some(index) = last.filter(|i| drawn < left && main.iter().all(|p| p.index != *i)) {
         main.push(Pick {
             index,
@@ -200,7 +200,7 @@ pub fn pps_systematic(rng: &mut Rng, sizes: &[f64], n: usize, reserve: usize) ->
 mod tests {
     use super::*;
 
-    /// Peluang yang dilaporkan harus sama dengan frekuensi terpilih sebenarnya.
+    /// The reported probability must equal the actual selection frequency.
     fn frequencies(total: usize, draw: impl Fn(&mut Rng) -> Selection) {
         let runs = 20_000;
         let mut counts = vec![0u32; total];
@@ -215,24 +215,24 @@ mod tests {
             let p = stated[index].unwrap_or(0.0);
             let seen = f64::from(*count) / runs as f64;
             let error = 4.5 * (p * (1.0 - p) / runs as f64).sqrt() + 1e-9;
-            assert!((seen - p).abs() <= error, "unit {index}: {seen} bukan {p}");
+            assert!((seen - p).abs() <= error, "unit {index}: {seen} is not {p}");
         }
     }
 
     #[test]
-    fn peluang_sesuai_frekuensi() {
+    fn probability_matches_frequency() {
         frequencies(10, |rng| simple(rng, 10, 3, 2));
         frequencies(10, |rng| systematic(rng, 10, 3, 2));
         let sizes = [10.0, 0.0, 25.0, 40.0, 5.0, 60.0, 12.0, 33.0];
         frequencies(8, |rng| pps_systematic(rng, &sizes, 3, 1));
-        // Satu unit sangat besar menjadi pasti terpilih.
+        // One very large unit becomes a certainty selection.
         frequencies(4, |rng| {
             pps_systematic(rng, &[1000.0, 10.0, 20.0, 30.0], 2, 0)
         });
     }
 
     #[test]
-    fn jumlah_tepat_dan_tidak_ganda() {
+    fn exact_count_without_duplicates() {
         for seed in 0..500 {
             let sizes: Vec<f64> = (0..37).map(|i| f64::from(i % 7) * 3.1).collect();
             let mut draws = vec![
@@ -260,8 +260,8 @@ mod tests {
     }
 
     #[test]
-    fn penimbang_menduga_total() {
-        // Rata-rata penduga Horvitz-Thompson mendekati total sebenarnya.
+    fn weights_estimate_the_total() {
+        // The mean of the Horvitz-Thompson estimator approaches the true total.
         let sizes: Vec<f64> = (1..=30).map(f64::from).collect();
         let values: Vec<f64> = sizes.iter().map(|s| s * 2.0 + 5.0).collect();
         let truth: f64 = values.iter().sum();
@@ -276,12 +276,12 @@ mod tests {
             })
             .sum::<f64>()
             / runs as f64;
-        assert!((mean / truth - 1.0).abs() < 0.01, "{mean} bukan {truth}");
+        assert!((mean / truth - 1.0).abs() < 0.01, "{mean} is not {truth}");
     }
 
     #[test]
-    fn hasil_tetap_untuk_benih_yang_sama() {
-        // Angka ini mengunci algoritma agora-1. Bila berubah, naikkan ALGORITHM.
+    fn same_seed_gives_same_result() {
+        // These numbers pin the agora-1 algorithm. If they change, bump ALGORITHM.
         let picks = |s: Selection| s.main.iter().map(|p| p.index).collect::<Vec<_>>();
         let first = simple(&mut Rng::new(2027, "blok"), 100, 5, 3);
         assert_eq!(first, simple(&mut Rng::new(2027, "blok"), 100, 5, 3));
@@ -289,9 +289,9 @@ mod tests {
             picks(first),
             picks(simple(&mut Rng::new(2028, "blok"), 100, 5, 3))
         );
-        assert_eq!(Rng::new(1, "x").next_u64(), KUNCI);
+        assert_eq!(Rng::new(1, "x").next_u64(), KEY);
     }
 
-    /// Delapan bita pertama SHA-256(SHA-256(1u64be || "x") || 0u64be), dihitung dengan Python.
-    const KUNCI: u64 = 285005309532082504;
+    /// First eight bytes of SHA-256(SHA-256(1u64be || "x") || 0u64be), computed with Python.
+    const KEY: u64 = 285005309532082504;
 }

@@ -107,7 +107,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Untuk responden yang ingin memastikan petugas di depannya resmi. */
+        /** For respondents who want to make sure the worker in front of them is official. */
         get: operations["cawi_check_letter"];
         put?: never;
         post?: never;
@@ -380,7 +380,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Berkas terbatas dan rahasia hanya untuk pemintanya. Setiap unduhan dicatat. */
+        /**
+         * Restricted and confidential files are only for whoever requested them. Every download is
+         *     recorded.
+         */
         get: operations["download_export"];
         put?: never;
         post?: never;
@@ -959,7 +962,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Menugaskan ulang kasus tanpa respons. */
+        /** Reassigns a non-response case. */
         post: operations["reopen_response"];
         delete?: never;
         options?: never;
@@ -976,7 +979,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Mengajukan penggantian unit sampel yang tidak bisa didata. */
+        /** Requests a replacement for a sample unit that cannot be enumerated. */
         post: operations["request_replacement"];
         delete?: never;
         options?: never;
@@ -1073,7 +1076,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Memindahkan semua tugas yang belum selesai ke petugas lain. */
+        /** Moves all unfinished tasks to another worker. */
         post: operations["transfer_assignments"];
         delete?: never;
         options?: never;
@@ -1168,7 +1171,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Memberi tahu dasbor setiap kali rekapnya dihitung ulang. */
+        /** Notifies the dashboard every time its summary is recalculated. */
         get: operations["stream_dashboard"];
         put?: never;
         post?: never;
@@ -1203,7 +1206,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Menjadikan semua dokumen yang disetujui final. */
+        /** Marks every approved document as final. */
         post: operations["finalize_stage"];
         delete?: never;
         options?: never;
@@ -1316,7 +1319,7 @@ export interface paths {
         };
         get: operations["list_reinterviews"];
         put?: never;
-        /** Memilih acak dokumen setiap petugas untuk diwawancara ulang. */
+        /** Randomly picks documents of every worker for re-interview. */
         post: operations["choose_reinterviews"];
         delete?: never;
         options?: never;
@@ -1348,7 +1351,7 @@ export interface paths {
             cookie?: never;
         };
         get: operations["get_stage_sample"];
-        /** Menjadikan hasil penarikan sebagai sasaran satu tahap pendataan. */
+        /** Makes the result of a draw the target of one enumeration stage. */
         put: operations["set_stage_sample"];
         post?: never;
         delete?: never;
@@ -1493,7 +1496,7 @@ export interface paths {
             cookie?: never;
         };
         get: operations["list_scopes"];
-        /** Mengganti semua cakupan. Peran tanpa cakupan berlaku untuk semua kegiatan dan wilayah. */
+        /** Replaces all scopes. A role without scopes applies to every campaign and region. */
         put: operations["set_scopes"];
         post?: never;
         delete?: never;
@@ -1559,7 +1562,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Membuat akun masuk untuk petugas atau pengawas. */
+        /** Creates a sign-in account for a field worker or supervisor. */
         post: operations["create_worker_account"];
         delete?: never;
         options?: never;
@@ -1571,6 +1574,16 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** @description Server reply. The sender may delete its copy after receiving this. */
+        Accepted: {
+            /** @description Number of events that had not been received before. */
+            accepted: number;
+            /**
+             * Format: int64
+             * @description Sequence number of the last event in this document.
+             */
+            last_seq: number;
+        };
         AccessLink: {
             /** Format: date-time */
             expires_at: string;
@@ -1590,10 +1603,10 @@ export interface components {
             status?: components["schemas"]["Status"] | null;
             /**
              * Format: int64
-             * @description Dokumen yang sudah terkirim lewat tautan ini.
+             * @description Documents submitted through this link.
              */
             submitted: number;
-            /** @description Bagian akhir alamat tautan. Bersifat rahasia untuk tautan unik. */
+            /** @description Last part of the link address. Secret for unique links. */
             token: string;
             /** Format: uuid */
             unit_id?: string | null;
@@ -1604,7 +1617,7 @@ export interface components {
         Added: {
             added: number;
         };
-        /** @description Setiap peringatan disertai langkah berikutnya. */
+        /** @description Every alert comes with its next step. */
         Alert: {
             kind: components["schemas"]["AlertKind"];
             next_step: string;
@@ -1615,15 +1628,19 @@ export interface components {
         };
         /** @enum {string} */
         AlertKind: "tertinggal" | "belum_sinkron" | "tanpa_respons" | "banyak_dikembalikan" | "antrean_lama" | "pola_isian";
-        /** @description Isian terkini beserta kuesionernya. */
-        Answers: {
-            isian: Record<string, never>;
-            /** @description Teks kuesioner versi yang dipakai dokumen ini. */
-            source: string;
+        AnswerEvent: {
+            change: components["schemas"]["Change"];
+            /** Format: uuid */
+            id: string;
+            /**
+             * Format: date-time
+             * @description Clock of the device used to fill in the form.
+             */
+            when: string;
         };
         AreaResult: {
             matched: number;
-            /** @description Kode di berkas yang tidak ada di master wilayah. */
+            /** @description Codes in the file that do not exist in the region master data. */
             unknown: string[];
         };
         Assign: components["schemas"]["AssignMode"] & {
@@ -1657,7 +1674,7 @@ export interface components {
         };
         AssignmentStatus: {
             total: number;
-            /** @description Sasaran yang belum dipegang siapa pun. */
+            /** @description Targets nobody holds yet. */
             unassigned: number;
             workers: components["schemas"]["Load"][];
         };
@@ -1709,7 +1726,7 @@ export interface components {
         BlockStatus: "belum" | "dikerjakan" | "diajukan" | "disahkan" | "dikembalikan";
         Campaign: components["schemas"]["CampaignSummary"] & {
             notes: string;
-            /** @description Awalan kode wilayah kerja; kosong berarti semua. */
+            /** @description Region code prefixes of the work area; empty means all. */
             regions: string[];
             stages: components["schemas"]["Stage"][];
             thresholds: components["schemas"]["Thresholds"];
@@ -1739,12 +1756,37 @@ export interface components {
             response_id: string;
             /**
              * Format: uuid
-             * @description Unit bernama sama di wilayah yang sama, bila ada tepat satu.
+             * @description The unit with the same name in the same region, if there is exactly one.
              */
             suggestion?: string | null;
         };
         CandidateRow: components["schemas"]["Candidate"] & {
             suggested_unit?: components["schemas"]["Unit"] | null;
+        };
+        /** @description One change to a response. All references use stable IDs, not codes. */
+        Change: {
+            /** @description Empty means the answer is removed. */
+            answer?: Record<string, never> | null;
+            /** @enum {string} */
+            kind: "jawab";
+            roster?: string | null;
+            row?: string | null;
+            variable: string;
+        } | {
+            /** @enum {string} */
+            kind: "tambah_baris";
+            roster: string;
+            row: string;
+        } | {
+            /** @enum {string} */
+            kind: "hapus_baris";
+            roster: string;
+            row: string;
+        } | {
+            key: string;
+            /** @enum {string} */
+            kind: "alasan";
+            text: string;
         };
         ChangePasswordRequest: {
             current: string;
@@ -1757,7 +1799,7 @@ export interface components {
             per_worker: number;
             /**
              * Format: uuid
-             * @description Pewawancara ulang; dokumennya sendiri tidak akan terpilih.
+             * @description The re-interviewer; their own documents are never picked.
              */
             to: string;
         };
@@ -1768,7 +1810,7 @@ export interface components {
         CloseRegion: {
             /**
              * Format: date
-             * @description Hari pertama wilayah ini tidak berlaku lagi.
+             * @description First day on which this region is no longer valid.
              */
             valid_to: string;
         };
@@ -1789,7 +1831,7 @@ export interface components {
             returned: number;
             /**
              * Format: int64
-             * @description Terkirim, termasuk yang sedang dan sudah diperiksa.
+             * @description Submitted, including those under review and already reviewed.
              */
             sent: number;
             /** Format: int64 */
@@ -1804,7 +1846,7 @@ export interface components {
             id: string;
         };
         CreatedUser: {
-            /** @description Hanya ditampilkan sekali; wajib diganti saat pertama masuk. */
+            /** @description Shown only once; must be changed at first sign-in. */
             temporary_password: string;
             user: components["schemas"]["User"];
         };
@@ -1821,28 +1863,18 @@ export interface components {
             counts: components["schemas"]["Counts"];
             /**
              * Format: double
-             * @description Persentase yang seharusnya sudah tercapai menurut jadwal.
+             * @description Percentage that should have been reached according to the schedule.
              */
             expected_pct: number;
             regions: components["schemas"]["RegionProgress"][];
             workers: components["schemas"]["WorkerProgress"][];
         };
         Decide: {
-            /** @description Kode unit yang cocok; kosong untuk menyimpan isian terpisah. */
+            /** @description Code of the matching unit; empty to keep the response separate. */
             unit_code?: string | null;
         };
         /** @enum {string} */
         Decision: "disetujui" | "dikembalikan";
-        /** @description Balasan server. Pengirim boleh menghapus salinannya setelah menerima ini. */
-        Diterima: {
-            /** @description Jumlah peristiwa yang belum pernah diterima sebelumnya. */
-            baru: number;
-            /**
-             * Format: int64
-             * @description Nomor urut peristiwa terakhir di dokumen ini.
-             */
-            urutan: number;
-        };
         Document: {
             /** Format: int32 */
             active_seconds: number;
@@ -1858,7 +1890,7 @@ export interface components {
             holder?: string | null;
             /** Format: uuid */
             id: string;
-            /** @description `utama` atau `ulang`. */
+            /** @description `utama` or `ulang`. */
             kind: string;
             outcome?: string | null;
             region_code: string;
@@ -1874,17 +1906,23 @@ export interface components {
             /** Format: date-time */
             updated_at: string;
         };
+        /** @description The current response together with its questionnaire. */
+        DocumentAnswers: {
+            answers: Record<string, never>;
+            /** @description Text of the questionnaire version this document uses. */
+            source: string;
+        };
         DocumentDetail: {
-            answers: components["schemas"]["Answers"];
-            /** @description Boleh mengisi saat ini. */
+            answers: components["schemas"]["DocumentAnswers"];
+            /** @description May fill in right now. */
             can_edit: boolean;
-            /** @description Boleh membuka kembali dokumen final. */
+            /** @description May reopen a final document. */
             can_reopen: boolean;
-            /** @description Boleh memeriksa, sesuai peran dan wilayah. */
+            /** @description May review, given role and region. */
             can_review: boolean;
             changes: components["schemas"]["StatusChange"][];
             document: components["schemas"]["Document"];
-            /** @description Hanya untuk pemeriksa. */
+            /** @description For reviewers only. */
             flags: components["schemas"]["Flag"][];
             holder_name?: string | null;
             notes: components["schemas"]["ReviewNote"][];
@@ -1894,7 +1932,7 @@ export interface components {
         DocumentRow: components["schemas"]["Document"] & {
             /** Format: date */
             deadline?: string | null;
-            /** @description Hanya untuk pemeriksa. */
+            /** @description For reviewers only. */
             flags: components["schemas"]["Flag"][];
             holder_name?: string | null;
             unit_address?: string | null;
@@ -1932,32 +1970,32 @@ export interface components {
         DrawRequest: {
             /**
              * Format: uuid
-             * @description Kerangka beku, wajib untuk penarikan unit.
+             * @description Frozen frame, required for drawing units.
              */
             frame_id?: string | null;
             method: components["schemas"]["Method"];
             /**
              * Format: int32
-             * @description Jumlah sampel: keseluruhan, per strata, atau per blok, tergantung metode.
+             * @description Sample size: overall, per stratum, or per block, depending on the method.
              */
             n: number;
             name: string;
             /**
              * Format: uuid
-             * @description Penarikan blok, khusus dua tahap.
+             * @description The block draw, for two-stage only.
              */
             parent_id?: string | null;
-            /** @description Jumlah khusus per strata; strata lain memakai `n`. */
+            /** @description Specific sizes per stratum; other strata use `n`. */
             per_stratum?: {
                 [key: string]: number;
             };
             /** Format: int32 */
             reserve?: number;
-            /** @description Untuk mengulang penarikan; kosong berarti dibuatkan. */
+            /** @description For repeating a draw; empty means one is generated. */
             seed?: string | null;
             target: components["schemas"]["SampleTarget"];
         };
-        /** @description Dua unit yang mungkin sama. Pengawas yang memutuskan. */
+        /** @description Two units that may be the same. The supervisor decides. */
         Duplicate: {
             reason: string;
             /** Format: uuid */
@@ -1981,32 +2019,32 @@ export interface components {
         EngagementStatus: "calon" | "diterima" | "ditolak" | "berhenti";
         EnterRequest: {
             code?: string;
-            /** @description Kode pribadi, bila diminta. */
+            /** @description Personal code, if asked for. */
             resume_code?: string;
-            /** @description Bagian akhir alamat tautan, atau kosong bila memakai kode akses. */
+            /** @description Last part of the link address, or empty when using an access code. */
             token?: string;
         };
         Entered: {
-            kegiatan: string;
+            campaign: string;
             /** @enum {string} */
-            langkah: "data_diri";
-            verifikasi: components["schemas"]["Verification"];
+            step: "data_diri";
+            verification: components["schemas"]["Verification"];
         } | {
             /** @enum {string} */
-            langkah: "kode_pribadi";
+            step: "kode_pribadi";
         } | {
             /** Format: date-time */
             expires_at: string;
-            /** @description Hanya ada saat pertama kali; perlu dicatat responden. */
-            kode_pribadi?: string | null;
+            /** @description Only present the first time; the respondent needs to write it down. */
+            personal_code?: string | null;
             /** @enum {string} */
-            langkah: "sesi";
+            step: "sesi";
             token: string;
         };
         ErrorBody: {
-            /** @description Tetap antarversi, untuk dibaca program. */
+            /** @description Stable across versions, meant for programs. */
             code: string;
-            /** @description Untuk ditampilkan ke pengguna. */
+            /** @description Meant to be shown to users. */
             message: string;
         };
         ExportDecision: {
@@ -2015,9 +2053,9 @@ export interface components {
         ExportRequest: {
             format: components["schemas"]["Format"];
             level: components["schemas"]["Level"];
-            /** @description Wajib untuk data terbatas dan rahasia. */
+            /** @description Required for restricted and confidential data. */
             purpose?: string;
-            /** @description Kode variabel yang bila digabung bisa mengenali orang, misalnya umur dan pekerjaan. */
+            /** @description Codes of variables that could identify a person when combined, such as age and occupation. */
             quasi?: string[];
         };
         Flag: {
@@ -2035,21 +2073,21 @@ export interface components {
         FlagKind: "rule" | "jarak" | "cepat" | "tidak_tahu" | "ulang_berbeda";
         FormDetail: {
             form: components["schemas"]["FormSummary"];
-            /** @description Terbaru di depan. */
+            /** @description Newest first. */
             versions: components["schemas"]["VersionSummary"][];
         };
         FormSummary: {
             code: string;
             /**
              * Format: int32
-             * @description Nomor versi yang masih draf.
+             * @description Number of the version that is still a draft.
              */
             draft?: number | null;
             /** Format: uuid */
             id: string;
             /**
              * Format: int32
-             * @description Nomor versi terbit terakhir.
+             * @description Number of the last published version.
              */
             published?: number | null;
             title: string;
@@ -2059,7 +2097,7 @@ export interface components {
         FormVersion: {
             /** Format: int32 */
             number: number;
-            /** @description Teks versi terbit sebelumnya, untuk memeriksa kecocokan data lama. */
+            /** @description Text of the previously published version, for checking compatibility with existing data. */
             previous_source?: string | null;
             /** Format: date-time */
             published_at?: string | null;
@@ -2090,7 +2128,7 @@ export interface components {
             /** Format: uuid */
             author_id: string;
             author_kind: components["schemas"]["AuthorKind"];
-            change: components["schemas"]["Perubahan"];
+            change: components["schemas"]["Change"];
             /** Format: int64 */
             seq: number;
         };
@@ -2115,20 +2153,20 @@ export interface components {
             phone: string;
         };
         ImportAreas: {
-            /** @description FeatureCollection dengan `properties.kode`. */
+            /** @description FeatureCollection with `properties.kode`. */
             geojson: string;
         };
         ImportReference: {
-            /** @description Kolom: kode, label. */
+            /** @description Columns: kode, label. */
             csv: string;
             title: string;
         };
         ImportRegions: {
-            /** @description Kolom: kode, nama, tingkat; opsional: strata, ukuran. */
+            /** @description Columns: kode, nama, tingkat; optional: strata, ukuran. */
             csv: string;
             /**
              * Format: date
-             * @description Berlaku mulai tanggal ini.
+             * @description Valid from this date.
              */
             valid_from: string;
         };
@@ -2139,7 +2177,7 @@ export interface components {
         };
         ImportUnits: {
             /**
-             * @description Kolom: kode, wilayah, nama; opsional: jenis, alamat, email, telepon, strata, ukuran,
+             * @description Columns: kode, wilayah, nama; optional: jenis, alamat, email, telepon, strata, ukuran,
              *     lintang, bujur.
              */
             csv: string;
@@ -2147,9 +2185,9 @@ export interface components {
         ImportedUnits: {
             added: number;
         };
-        /** @description Isi undangan untuk satu unit. */
+        /** @description Contents of the invitation for one unit. */
         Invitation: {
-            /** @description Kode akses untuk diketik dari surat. */
+            /** @description Access code to type from the letter. */
             code: string;
             done: boolean;
             /** Format: date-time */
@@ -2160,7 +2198,7 @@ export interface components {
             /** Format: uuid */
             unit_id: string;
         };
-        /** @description Satu baris berkas undangan, untuk dicetak menjadi surat. */
+        /** @description One row of the invitation file, to be printed as a letter. */
         InvitationRow: components["schemas"]["Invitation"] & {
             address: string;
             email: string;
@@ -2186,7 +2224,7 @@ export interface components {
             level: components["schemas"]["Level"];
             purpose: string;
             quasi: string[];
-            /** @description Berkasnya masih tersimpan. */
+            /** @description The file is still stored. */
             ready: boolean;
             /** Format: date-time */
             requested_at: string;
@@ -2197,7 +2235,7 @@ export interface components {
             status: components["schemas"]["JobStatus"];
             /**
              * Format: int32
-             * @description Dokumen yang sebagian nilainya dikosongkan karena terlalu mudah dikenali.
+             * @description Documents with some values blanked because they were too easy to recognise.
              */
             suppressed?: number | null;
         };
@@ -2206,15 +2244,12 @@ export interface components {
         };
         /** @enum {string} */
         JobStatus: "menunggu_izin" | "ditolak" | "antre" | "diproses" | "selesai" | "gagal";
-        Kiriman: {
-            peristiwa: components["schemas"]["Peristiwa"][];
-        };
-        /** @description Surat tugas beserta kode QR untuk memeriksa keasliannya. */
+        /** @description Assignment letter with a QR code for verifying its authenticity. */
         Letter: {
             campaign: string;
             letter_no: string;
             role: components["schemas"]["StaffRole"];
-            /** @description Bagian akhir alamat halaman pemeriksaan. */
+            /** @description Last part of the verification page address. */
             token: string;
             /** Format: date */
             valid_until: string;
@@ -2239,12 +2274,12 @@ export interface components {
             password: string;
         };
         MailStatus: components["schemas"]["QueueStatus"] & {
-            /** @description Tanpa server surel, pesan hanya menunggu di antrean. */
+            /** @description Without a mail server, messages just wait in the queue. */
             configured: boolean;
         };
         Me: components["schemas"]["User"] & {
             needs?: components["schemas"]["Needs"] | null;
-            /** @description Autentikasi dua faktor aktif. */
+            /** @description Two-factor authentication is active. */
             two_factor: boolean;
         };
         Media: {
@@ -2257,17 +2292,17 @@ export interface components {
         /** @enum {string} */
         Method: "acak" | "sistematik" | "berstrata" | "pps_sistematik" | "dua_tahap";
         /**
-         * @description Satu hal yang harus diselesaikan sebelum akun bisa dipakai.
+         * @description The one thing that must be completed before the account can be used.
          * @enum {string}
          */
         Needs: "kode" | "ganti_sandi" | "aktifkan_dua_faktor";
         NewAccount: {
             /**
              * Format: uuid
-             * @description Wajib untuk pengawas, supaya aksesnya terbatas pada satu kegiatan.
+             * @description Required for supervisors, so their access is limited to one campaign.
              */
             campaign_id?: string | null;
-            /** @description Awalan kode wilayah yang boleh dilihat pengawas; kosong berarti semua. */
+            /** @description Region code prefixes the supervisor may view; empty means all. */
             region_code?: string;
             role: components["schemas"]["StaffRole"];
         };
@@ -2275,7 +2310,7 @@ export interface components {
             code: string;
             /**
              * Format: uuid
-             * @description Menyalin tahap, target, wilayah kerja, dan ambang dari kegiatan ini.
+             * @description Copies stages, targets, work area, and thresholds from this campaign.
              */
             copy_from?: string | null;
             /** Format: date */
@@ -2290,7 +2325,7 @@ export interface components {
             stage_id: string;
         };
         NewForm: {
-            /** @description Huruf, angka, dan garis bawah; tidak bisa diubah setelah dibuat. */
+            /** @description Letters, digits, and underscores; cannot be changed once created. */
             code: string;
             template: components["schemas"]["Template"];
             title: string;
@@ -2307,7 +2342,7 @@ export interface components {
         NewUnit: {
             /**
              * Format: uuid
-             * @description Dari perangkat, sehingga kiriman ulang tidak membuat unit ganda.
+             * @description Set by the device, so resending does not create duplicate units.
              */
             id: string;
             identity: components["schemas"]["Identity"];
@@ -2324,7 +2359,7 @@ export interface components {
             roles: components["schemas"]["Role"][];
         };
         NewVisit: {
-            /** @description Kasus ditutup sebagai tanpa respons. */
+            /** @description The case is closed as non-response. */
             close?: boolean;
             note?: string;
             outcome: components["schemas"]["Outcome"];
@@ -2335,22 +2370,22 @@ export interface components {
             variable_id: string;
         };
         OrgSettings: {
-            /** @description Semua akun internal wajib memakai autentikasi dua faktor. */
+            /** @description Every internal account must use two-factor authentication. */
             require_two_factor: boolean;
         };
         /** @enum {string} */
         Outcome: "janji_ulang" | "tidak_ditemukan" | "menolak" | "pindah" | "lainnya";
-        /** @description Semua yang dibutuhkan petugas untuk bekerja tanpa jaringan. */
+        /** @description Everything a worker needs to work without a network. */
         Package: {
             forms: components["schemas"]["PackageForm"][];
             items: components["schemas"]["PackageItem"][];
             /**
              * Format: int32
-             * @description Halaman berikutnya, bila masih ada.
+             * @description The next page, if there is more.
              */
             next_page?: number | null;
         };
-        /** @description Kuesioner satu versi, dikirim sekali untuk semua dokumen yang memakainya. */
+        /** @description One questionnaire version, sent once for all documents that use it. */
         PackageForm: {
             /** Format: uuid */
             form_id: string;
@@ -2359,10 +2394,10 @@ export interface components {
             version: number;
         };
         PackageItem: {
+            answers: Record<string, never>;
             /** Format: date */
             deadline?: string | null;
             document: components["schemas"]["Document"];
-            isian: Record<string, never>;
             unit?: components["schemas"]["Unit"] | null;
         };
         Pattern: {
@@ -2370,7 +2405,7 @@ export interface components {
             documents: number;
             /**
              * Format: double
-             * @description Rata-rata bagian jawaban tersering; satu berarti semua responden menjawab sama.
+             * @description Average share of the most frequent answer; one means every respondent answered the same.
              */
             uniformity: number;
             /** Format: double */
@@ -2379,45 +2414,10 @@ export interface components {
             /** Format: uuid */
             user_id: string;
         };
-        Peristiwa: {
-            /** Format: uuid */
-            id: string;
-            perubahan: components["schemas"]["Perubahan"];
-            /**
-             * Format: date-time
-             * @description Jam di perangkat pengisi.
-             */
-            waktu: string;
-        };
-        /** @description Satu perubahan pada isian. Semua rujukan memakai ID tetap, bukan kode. */
-        Perubahan: {
-            baris?: string | null;
-            /** @description Kosong berarti jawabannya dihapus. */
-            jawaban?: Record<string, never> | null;
-            /** @enum {string} */
-            jenis: "jawab";
-            roster?: string | null;
-            variabel: string;
-        } | {
-            baris: string;
-            /** @enum {string} */
-            jenis: "tambah_baris";
-            roster: string;
-        } | {
-            baris: string;
-            /** @enum {string} */
-            jenis: "hapus_baris";
-            roster: string;
-        } | {
-            /** @enum {string} */
-            jenis: "alasan";
-            kunci: string;
-            teks: string;
-        };
         /** @enum {string} */
         PickStatus: "terpilih" | "cadangan" | "diganti";
         PrintedLetter: components["schemas"]["Letter"] & {
-            /** @description Menuju halaman pemeriksaan surat tugas. */
+            /** @description Points to the assignment letter verification page. */
             qr_svg: string;
         };
         PublishDraft: {
@@ -2436,7 +2436,7 @@ export interface components {
             reason: string;
         };
         RecoveryCodes: {
-            /** @description Hanya tampil sekali. */
+            /** @description Shown only once. */
             codes: string[];
         };
         ReferenceItem: {
@@ -2467,7 +2467,7 @@ export interface components {
         };
         RegionList: {
             items: components["schemas"]["Region"][];
-            /** @description Dari provinsi sampai wilayah yang dibuka. */
+            /** @description From the province down to the opened region. */
             path: components["schemas"]["Region"][];
         };
         RegionProgress: {
@@ -2488,7 +2488,7 @@ export interface components {
             compared?: number | null;
             /** Format: date-time */
             created_at: string;
-            /** @description ID variabel yang berbeda. */
+            /** @description IDs of the variables that differ. */
             differences?: string[] | null;
             /** Format: int32 */
             matched?: number | null;
@@ -2514,10 +2514,10 @@ export interface components {
             approve: boolean;
         };
         RespondentDocument: {
-            answers: components["schemas"]["Answers"];
+            answers: components["schemas"]["DocumentAnswers"];
             campaign: string;
             can_edit: boolean;
-            /** @description Catatan pemeriksa bila isian dikembalikan. */
+            /** @description Reviewer notes when the response was returned. */
             notes: components["schemas"]["ReviewNote"][];
             status: components["schemas"]["Status"];
         };
@@ -2558,14 +2558,14 @@ export interface components {
             unit_id?: string | null;
             /**
              * Format: double
-             * @description Penimbang dasar: satu dibagi peluang terpilih.
+             * @description Base weight: one divided by the selection probability.
              */
             weight: number;
         };
         SaveDraft: {
             /**
              * Format: int32
-             * @description Revisi yang diubah; ditolak bila sudah ada yang lebih baru.
+             * @description The revision being changed; rejected if there is a newer one.
              */
             revision: number;
             source: string;
@@ -2575,36 +2575,36 @@ export interface components {
             revision: number;
         };
         SavedUnit: {
-            /** @description Titiknya di luar poligon blok sensus. */
+            /** @description The point is outside the census block polygon. */
             outside: boolean;
             unit: components["schemas"]["Unit"];
         };
         Scope: {
             /**
              * Format: uuid
-             * @description Kosong berarti semua kegiatan.
+             * @description Empty means every campaign.
              */
             campaign_id?: string | null;
-            /** @description Awalan kode wilayah; kosong berarti semua wilayah. */
+            /** @description Region code prefix; empty means every region. */
             region_code?: string;
             role: components["schemas"]["Role"];
         };
         SendEmail: {
-            /** @description Alamat dasar halaman responden, misalnya `https://isi.contoh.id`. */
+            /** @description Base address of the respondent pages, for example `https://isi.contoh.id`. */
             base_url: string;
-            /** @description Boleh memuat {nama}, {tautan}, {kode}, dan {batas}. */
+            /** @description May contain {nama}, {tautan}, {kode}, and {batas}. */
             body: string;
             subject: string;
         };
         SentEmail: {
             queued: number;
-            /** @description Undangan yang belum selesai tetapi unitnya tidak punya email. */
+            /** @description Unfinished invitations whose unit has no email. */
             without_email: number;
         };
         Session: {
             /** Format: date-time */
             expires_at: string;
-            /** @description Token rahasia; server hanya menyimpan hash-nya. */
+            /** @description Secret token; the server only stores its hash. */
             token: string;
         };
         SetBlockStatus: {
@@ -2617,7 +2617,7 @@ export interface components {
         Settle: {
             /**
              * Format: uuid
-             * @description Unit yang ganda; kosong berarti keduanya memang berbeda.
+             * @description The duplicate unit; empty means the two really are different.
              */
             remove?: string | null;
             /** Format: uuid */
@@ -2671,7 +2671,7 @@ export interface components {
             starts_on: string;
             /**
              * Format: int64
-             * @description Jumlah target semua wilayah.
+             * @description Sum of the targets of all regions.
              */
             target: number;
         };
@@ -2701,7 +2701,7 @@ export interface components {
             email_code?: string;
             name: string;
             region_code?: string;
-            /** @description Bagian akhir alamat tautan generik. */
+            /** @description Last part of the generic link address. */
             token: string;
         };
         /** @enum {string} */
@@ -2715,6 +2715,9 @@ export interface components {
             from_status: components["schemas"]["Status"];
             reason: string;
             to_status: components["schemas"]["Status"];
+        };
+        Submission: {
+            events: components["schemas"]["AnswerEvent"][];
         };
         Target: {
             region_code: string;
@@ -2736,55 +2739,55 @@ export interface components {
         TeamInput: {
             /** Format: int32 */
             max_members: number;
-            /** @description ID petugas; mengganti anggota yang lama. */
+            /** @description Worker IDs; replaces the previous members. */
             members: string[];
             name: string;
             /** Format: uuid */
             supervisor_id: string;
         };
         /** @enum {string} */
-        Template: "kerangka" | "pendataan_keluarga";
-        /** @description Batas peringatan dasbor. Nilai awalnya mengikuti dokumen rancangan. */
+        Template: "kosong" | "kerangka" | "pendataan_keluarga";
+        /** @description Dashboard alert thresholds. The defaults follow the design document. */
         Thresholds: {
             /**
              * Format: double
-             * @description Tertinggal dari jadwal, dalam persen.
+             * @description Behind schedule, in percent.
              * @default 15
              */
             behind_pct: number;
             /**
              * Format: double
-             * @description Jarak titik wawancara ke titik unit, dalam meter.
+             * @description Distance from the interview location to the unit location, in metres.
              * @default 100
              */
             distance_m: number;
             /**
              * Format: double
-             * @description Persentil durasi yang dianggap terlalu cepat.
+             * @description Duration percentile considered too fast.
              * @default 5
              */
             fast_percentile: number;
             /**
              * Format: double
-             * @description Tanpa respons dibanding rata-rata kabupatennya.
+             * @description Non-response compared with the regency average.
              * @default 2
              */
             nonresponse_ratio: number;
             /**
              * Format: double
-             * @description Lama dokumen menunggu diperiksa, dalam hari.
+             * @description Time a document waits for review, in days.
              * @default 3
              */
             queue_days: number;
             /**
              * Format: double
-             * @description Dokumen dikembalikan, dalam persen dari yang diperiksa.
+             * @description Returned documents, as a percentage of those reviewed.
              * @default 20
              */
             returned_pct: number;
             /**
              * Format: double
-             * @description Lama tanpa kiriman, dalam jam.
+             * @description Time without submissions, in hours.
              * @default 48
              */
             silent_hours: number;
@@ -2846,18 +2849,18 @@ export interface components {
             name: string;
             roles: components["schemas"]["Role"][];
         };
-        Upload: components["schemas"]["Kiriman"] & {
+        Upload: components["schemas"]["Submission"] & {
             /** Format: uuid */
             response_id: string;
         };
         UploadResult: {
-            /** @description Alasan penolakan. Perangkat harus tetap menyimpan salinannya. */
+            /** @description Reason for the rejection. The device must keep its copy. */
             error?: string | null;
             /** Format: uuid */
             response_id: string;
             /**
              * Format: int64
-             * @description Nomor urut peristiwa terakhir di server; kosong bila ditolak.
+             * @description Sequence number of the last event on the server; empty when rejected.
              */
             seq?: number | null;
         };
@@ -2900,7 +2903,7 @@ export interface components {
             active: boolean;
             /**
              * Format: int64
-             * @description Jumlah kegiatan yang pernah diikuti sebagai petugas diterima.
+             * @description Number of campaigns joined as an accepted worker.
              */
             campaigns: number;
             code: string;
@@ -2929,7 +2932,7 @@ export interface components {
             last_event?: string | null;
             /**
              * Format: double
-             * @description Rata-rata waktu aktif per dokumen terkirim, dalam menit.
+             * @description Average active time per submitted document, in minutes.
              */
             minutes?: number | null;
             name: string;
@@ -3044,7 +3047,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["Kiriman"];
+                "application/json": components["schemas"]["Submission"];
             };
         };
         responses: {
@@ -3053,7 +3056,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Diterima"];
+                    "application/json": components["schemas"]["Accepted"];
                 };
             };
             /** @description Galat */
@@ -3283,7 +3286,7 @@ export interface operations {
         parameters: {
             query?: {
                 user?: string | null;
-                /** @description Hanya catatan sebelum nomor ini, untuk halaman berikutnya. */
+                /** @description Only entries before this number, for the next page. */
                 before?: number | null;
             };
             header?: never;
@@ -4139,7 +4142,7 @@ export interface operations {
     get_letter: {
         parameters: {
             query: {
-                /** @description Alamat dasar halaman responden. */
+                /** @description Base address of the respondent pages. */
                 base_url: string;
             };
             header?: never;
@@ -4399,9 +4402,9 @@ export interface operations {
     list_units: {
         parameters: {
             query?: {
-                /** @description Awalan kode wilayah. */
+                /** @description Region code prefix. */
                 region?: string;
-                /** @description Potongan kode unit. */
+                /** @description Part of a unit code. */
                 q?: string;
                 page?: number;
             };
@@ -4927,9 +4930,9 @@ export interface operations {
         parameters: {
             query?: {
                 status?: components["schemas"]["Status"] | null;
-                /** @description Awalan kode wilayah. */
+                /** @description Region code prefix. */
                 region?: string;
-                /** @description Hanya dokumen dengan tanda mutu yang belum ditutup. */
+                /** @description Only documents with open quality flags. */
                 flagged?: boolean;
                 page?: number;
             };
@@ -5169,7 +5172,7 @@ export interface operations {
     list_regions: {
         parameters: {
             query?: {
-                /** @description Kode wilayah yang dibuka; kosong untuk tingkat teratas. */
+                /** @description Code of the opened region; empty for the top level. */
                 parent?: string;
                 q?: string;
             };
@@ -5201,7 +5204,7 @@ export interface operations {
     get_areas: {
         parameters: {
             query?: {
-                /** @description Kode wilayah yang dibuka; kosong untuk tingkat teratas. */
+                /** @description Code of the opened region; empty for the top level. */
                 parent?: string;
                 q?: string;
             };
@@ -5427,7 +5430,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["Kiriman"];
+                "application/json": components["schemas"]["Submission"];
             };
         };
         responses: {
@@ -5436,7 +5439,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Diterima"];
+                    "application/json": components["schemas"]["Accepted"];
                 };
             };
             /** @description Galat */
@@ -5771,7 +5774,7 @@ export interface operations {
     get_assignments: {
         parameters: {
             query?: {
-                /** @description Awalan kode wilayah. */
+                /** @description Region code prefix. */
                 region?: string;
             };
             header?: never;
@@ -6028,7 +6031,7 @@ export interface operations {
     get_dashboard: {
         parameters: {
             query?: {
-                /** @description Awalan kode wilayah. */
+                /** @description Region code prefix. */
                 region?: string;
             };
             header?: never;
@@ -6473,9 +6476,9 @@ export interface operations {
         parameters: {
             query?: {
                 status?: components["schemas"]["Status"] | null;
-                /** @description Awalan kode wilayah. */
+                /** @description Region code prefix. */
                 region?: string;
-                /** @description Hanya dokumen dengan tanda mutu yang belum ditutup. */
+                /** @description Only documents with open quality flags. */
                 flagged?: boolean;
                 page?: number;
             };
@@ -6766,9 +6769,9 @@ export interface operations {
     list: {
         parameters: {
             query?: {
-                /** @description Potongan nama atau email. */
+                /** @description Part of a name or email. */
                 q?: string;
-                /** @description Mulai dari 1. */
+                /** @description Starts at 1. */
                 page?: number;
             };
             header?: never;

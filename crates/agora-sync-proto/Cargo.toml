@@ -1,6 +1,6 @@
 [package]
 name = "agora-sync-proto"
-description = "Tipe pesan bersama server dan perangkat"
+description = "Message types shared by the server and devices"
 version.workspace = true
 edition.workspace = true
 publish.workspace = true

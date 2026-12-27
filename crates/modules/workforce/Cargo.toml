@@ -1,6 +1,6 @@
 [package]
 name = "agora-workforce"
-description = "M05 Petugas dan pengawas: rekrutmen, tim, pelatihan, beban kerja, surat tugas"
+description = "M05 Workers and supervisors: recruitment, teams, training, workload, assignment letters"
 version.workspace = true
 edition.workspace = true
 publish.workspace = true

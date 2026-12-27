@@ -1,6 +1,6 @@
-//! M16 Notifikasi dan audit: surel dan catatan audit yang hanya bisa ditambah.
+//! M16 Notification and audit: email and an append-only audit log.
 //!
-//! Modul lain hanya boleh memanggil antarmuka publik crate ini, bukan tabelnya.
+//! Other modules may only call this crate's public interface, never its tables.
 
 use agora_iam::common::{Result, internal};
 use agora_iam::{Actor, Cx};
@@ -27,7 +27,7 @@ pub struct AuditEntry {
     pub detail: Value,
 }
 
-/// `detail` tidak boleh memuat identitas responden.
+/// `detail` must not contain respondent identities.
 pub async fn audit(cx: &Cx, actor: Actor, action: &str, target: &str, detail: Value) -> Result<()> {
     sqlx::query!(
         "INSERT INTO notify.audit_log (org_id, user_id, action, target, detail)
@@ -43,7 +43,7 @@ pub async fn audit(cx: &Cx, actor: Actor, action: &str, target: &str, detail: Va
     Ok(())
 }
 
-/// Terbaru di depan. `before` adalah ID terakhir dari halaman sebelumnya.
+/// Newest first. `before` is the last ID of the previous page.
 pub async fn list_audit(
     cx: &Cx,
     org: Uuid,
@@ -70,7 +70,7 @@ pub struct Email {
     pub body: String,
 }
 
-/// Menaruh surel di antrean. Alamat yang tidak sah dilewati.
+/// Puts an email in the queue. Invalid addresses are skipped.
 pub async fn enqueue(cx: &Cx, org: Uuid, emails: Vec<Email>) -> Result<usize> {
     let (mut ids, mut subjects, mut recipients, mut bodies) = (vec![], vec![], vec![], vec![]);
     for email in emails {
@@ -124,7 +124,7 @@ pub struct Mailer {
 }
 
 impl Mailer {
-    /// `url` seperti `smtps://pengguna:sandi@smtp.contoh.id`.
+    /// `url` looks like `smtps://user:password@smtp.example.org`.
     pub fn new(url: &str, from: &str) -> Result<Self> {
         Ok(Mailer {
             transport: AsyncSmtpTransport::<Tokio1Executor>::from_url(url)
@@ -135,10 +135,10 @@ impl Mailer {
     }
 }
 
-/// Mengirim sekelompok surel dari antrean. Mengembalikan jumlah yang diproses.
+/// Sends a batch of emails from the queue. Returns the number processed.
 pub async fn deliver(cx: &Cx, mailer: &Mailer) -> Result<usize> {
-    // Diambil dengan menunda percobaan berikutnya, sehingga dua worker tidak mengirim surel
-    // yang sama, dan surel tetap dicoba lagi bila worker berhenti di tengah jalan.
+    // Claimed by postponing the next attempt, so two workers never send the same email, and it is
+    // still retried if a worker stops halfway.
     let batch = sqlx::query!(
         "UPDATE notify.notification SET attempts = attempts + 1,
                 next_try_at = now() + interval '1 minute' * power(4, attempts)

@@ -1,4 +1,4 @@
-//! Klasifikasi besar, misalnya KBLI dan KBJI.
+//! Large classifications, such as KBLI and KBJI.
 
 use std::collections::HashSet;
 
@@ -36,7 +36,7 @@ pub async fn list_references(cx: &Cx, org: Uuid) -> Result<Vec<ReferenceList>> {
     .await?)
 }
 
-/// CSV berkolom kode dan label. Mengganti seluruh isi daftar berkode sama.
+/// CSV with columns kode and label. Replaces the whole list with the same code.
 pub async fn import_reference(
     cx: &Cx,
     org: Uuid,
@@ -44,18 +44,18 @@ pub async fn import_reference(
     title: &str,
     csv: &str,
 ) -> Result<ReferenceList> {
-    let code = line(code, "Kode", 32)?.to_lowercase();
-    let title = line(title, "Judul", 200)?;
+    let code = line(code, "Code", 32)?.to_lowercase();
+    let title = line(title, "Title", 200)?;
     let rows = read_csv(csv, &["kode", "label"], 50_000)?;
     let mut errors = RowErrors::default();
     let mut seen = HashSet::new();
     for row in &rows {
         if row.get("kode").is_empty() || row.get("label").is_empty() {
-            errors.push(row.number, "kode dan label wajib diisi");
+            errors.push(row.number, "kode and label are required");
         } else if !seen.insert(row.get("kode")) {
             errors.push(
                 row.number,
-                format!("kode {} muncul dua kali", row.get("kode")),
+                format!("code {} appears twice", row.get("kode")),
             );
         }
     }
@@ -92,7 +92,7 @@ pub async fn import_reference(
     lists
         .into_iter()
         .find(|l| l.code == code)
-        .ok_or(Error::NotFound("Klasifikasi"))
+        .ok_or(Error::NotFound("The classification"))
 }
 
 pub async fn search_reference(

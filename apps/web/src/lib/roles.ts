@@ -13,10 +13,10 @@ export const ROLES: { id: Role; label: string; task: string }[] = [
 	{ id: 'analis', label: 'Analis', task: 'Mengunduh data yang sudah disetujui' }
 ];
 
-/** Yang bekerja dengan halaman kegiatan. */
+/** Those who work with the campaign pages. */
 export const CAMPAIGN_ROLES: Role[] = ['manajer_kegiatan', 'metodolog', 'pengawas', 'analis'];
 
-/** Superadmin memiliki semua peran, jadi menu dan tombolnya mengikuti. */
+/** A superadmin has every role, so menus and buttons follow. */
 export const effectiveRoles = (roles: Role[]): Role[] => (roles.includes('superadmin') ? ROLES.map((r) => r.id) : roles);
 
 export const roleNames = (roles: Role[]) => (roles.includes('superadmin') ? 'Superadmin' : roles.map(roleLabel).join(', '));

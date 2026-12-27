@@ -7,16 +7,16 @@
 	import { tags } from '@lezer/highlight';
 	import { basicSetup } from 'codemirror';
 	import { untrack } from 'svelte';
-	import type { Masalah } from '@agora/form-ui';
+	import type { Problem } from '@agora/form-ui';
 
-	type Name = { kode: string; label: string };
+	type Name = { code: string; label: string };
 	let {
 		value,
 		readonly,
 		problems,
 		names,
 		onchange
-	}: { value: string; readonly: boolean; problems: Masalah[]; names: Name[]; onchange: (value: string) => void } = $props();
+	}: { value: string; readonly: boolean; problems: Problem[]; names: Name[]; onchange: (value: string) => void } = $props();
 
 	const KEYWORDS =
 		'kuesioner versi bahasa judul variabel kode status roster label konsep satuan umum terbatas rahasia boleh id blok daftar untuk setiap wajib jika mandiri rule galat peringatan info pada saat mengisi kirim di server minta alasan uji isi harap tanpa tampil sembunyi dan atau bukan memuat mana kecuali diri sendiri ke jumlah panjang terisi ganda tidak_tahu menolak tidak_berlaku belum_diketahui'.split(' ');
@@ -69,7 +69,7 @@
 		return {
 			from: word.from,
 			options: [
-				...names.map((n) => ({ label: n.kode, detail: n.label, type: 'variable', boost: 1 })),
+				...names.map((n) => ({ label: n.code, detail: n.label, type: 'variable', boost: 1 })),
 				...KEYWORDS.map((label) => ({ label, type: 'keyword' })),
 				...TYPES.map((label) => ({ label, type: 'type' }))
 			]
@@ -78,7 +78,7 @@
 
 	let view: EditorView | undefined = $state.raw();
 
-	// Dibuat sekali; induk memasang ulang komponen ini saat berpindah versi.
+	// Created once; the parent remounts this component when switching versions.
 	function mount(node: HTMLElement) {
 		view = untrack(
 			() =>
@@ -114,20 +114,20 @@
 		if (!view) return;
 		const end = view.state.doc.length;
 		const items = problems.map((p) => ({
-			from: Math.min(p.dari, end),
-			to: Math.min(p.sampai, end),
-			severity: p.tingkat === 'galat' ? ('error' as const) : ('warning' as const),
-			message: p.pesan
+			from: Math.min(p.from, end),
+			to: Math.min(p.to, end),
+			severity: p.level === 'galat' ? ('error' as const) : ('warning' as const),
+			message: p.message
 		}));
 		view.dispatch(setDiagnostics(view.state, items));
 	});
 
-	export function goTo(problem: Masalah) {
+	export function goTo(problem: Problem) {
 		if (!view) return;
 		const end = view.state.doc.length;
-		const anchor = Math.min(problem.dari, end);
+		const anchor = Math.min(problem.from, end);
 		view.dispatch({
-			selection: { anchor, head: Math.min(problem.sampai, end) },
+			selection: { anchor, head: Math.min(problem.to, end) },
 			effects: EditorView.scrollIntoView(anchor, { y: 'center' })
 		});
 		view.focus();

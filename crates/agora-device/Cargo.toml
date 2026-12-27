@@ -1,6 +1,6 @@
 [package]
 name = "agora-device"
-description = "Penyimpanan dan sinkronisasi di Android (fase 3)"
+description = "Storage and synchronisation on Android (phase 3)"
 version.workspace = true
 edition.workspace = true
 publish.workspace = true

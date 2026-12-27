@@ -1,4 +1,4 @@
-//! Alur survei kecil: undangan, pengisian lewat web, tautan generik, dan pencocokan.
+//! A small survey end to end: invitations, web answers, generic links, and matching.
 
 mod common;
 
@@ -8,7 +8,7 @@ use serde_json::{Value, json};
 use sqlx::PgPool;
 
 #[sqlx::test(migrator = "agora_api::MIGRATOR")]
-async fn undangan_sampai_terkirim(db: PgPool) {
+async fn invitation_to_submission(db: PgPool) {
     let s = Survey::new(db).await;
     let invitations = s.invite().await;
     assert_eq!(invitations.len(), 3);
@@ -24,23 +24,23 @@ async fn undangan_sampai_terkirim(db: PgPool) {
     assert_eq!(siti["name"], "Siti Aminah");
 
     let entered = s.enter(siti).await;
-    assert_eq!(entered["langkah"], "sesi");
+    assert_eq!(entered["step"], "sesi");
     let session = entered["token"].as_str().unwrap();
-    let code = entered["kode_pribadi"].as_str().unwrap();
+    let code = entered["personal_code"].as_str().unwrap();
 
-    // Kiriman yang sama aman diulang.
+    // The same submission is safe to repeat.
     let first = answer("v_nama", json!("Siti"));
-    let body = json!({ "peristiwa": [first] });
+    let body = json!({ "events": [first] });
     let got =
         s.c.ok("POST", "/cawi/v1/events", session, body.clone())
             .await;
     assert_eq!(
-        (got["baru"].as_i64(), got["urutan"].as_i64()),
+        (got["accepted"].as_i64(), got["last_seq"].as_i64()),
         (Some(1), Some(1))
     );
     let again = s.c.ok("POST", "/cawi/v1/events", session, body).await;
     assert_eq!(
-        (again["baru"].as_i64(), again["urutan"].as_i64()),
+        (again["accepted"].as_i64(), again["last_seq"].as_i64()),
         (Some(0), Some(1))
     );
 
@@ -49,8 +49,8 @@ async fn undangan_sampai_terkirim(db: PgPool) {
             .await;
     assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{body}");
 
-    // Nama bersifat rahasia, jadi membuka lagi perlu kode pribadi.
-    assert_eq!(s.enter(siti).await["langkah"], "kode_pribadi");
+    // The name is confidential, so reopening needs the personal code.
+    assert_eq!(s.enter(siti).await["step"], "kode_pribadi");
     let wrong = json!({ "token": siti["token"], "resume_code": "AAAAA-AAAAA" });
     let (status, _) = s.c.call("POST", "/cawi/v1/enter", "", wrong).await;
     assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
@@ -61,7 +61,10 @@ async fn undangan_sampai_terkirim(db: PgPool) {
     let doc =
         s.c.ok("GET", "/cawi/v1/document", session, Value::Null)
             .await;
-    assert_eq!(doc["answers"]["isian"]["nilai"]["v_nama"]["isi"], "Siti");
+    assert_eq!(
+        doc["answers"]["answers"]["values"]["v_nama"]["value"],
+        "Siti"
+    );
     s.c.ok(
         "POST",
         "/cawi/v1/events",
@@ -88,12 +91,15 @@ async fn undangan_sampai_terkirim(db: PgPool) {
     assert_eq!(docs["items"][0]["unit_name"], "Siti Aminah");
     let path = format!("/v1/responses/{}", docs["items"][0]["id"].as_str().unwrap());
     let detail = s.ok("GET", &path, Value::Null).await;
-    assert_eq!(detail["answers"]["isian"]["nilai"]["v_umur"]["isi"], 30);
+    assert_eq!(
+        detail["answers"]["answers"]["values"]["v_umur"]["value"],
+        30
+    );
     assert_eq!(detail["changes"].as_array().unwrap().len(), 2);
     let history = s.ok("GET", &format!("{path}/events"), Value::Null).await;
     assert_eq!(history.as_array().unwrap().len(), 4);
 
-    // Identitas tidak pernah tersimpan sebagai teks biasa.
+    // Identities are never stored as plain text.
     let leaked: bool = sqlx::query_scalar(
         "SELECT EXISTS (SELECT 1 FROM listing.unit WHERE strpos(encode(identity, 'escape'), 'Siti') > 0)
              OR EXISTS (SELECT 1 FROM response.response_event WHERE strpos(encode(payload, 'escape'), 'Siti') > 0)
@@ -110,7 +116,7 @@ async fn undangan_sampai_terkirim(db: PgPool) {
 }
 
 #[sqlx::test(migrator = "agora_api::MIGRATOR")]
-async fn cabut_dan_terbitkan_ulang(db: PgPool) {
+async fn revoke_and_reissue(db: PgPool) {
     let s = Survey::new(db).await;
     let link = s.invite().await.remove(0);
     let entered = s.enter(&link).await;
@@ -141,11 +147,11 @@ async fn cabut_dan_terbitkan_ulang(db: PgPool) {
         .iter()
         .find(|i| i["link_id"] == link["link_id"])
         .unwrap();
-    assert_eq!(s.enter(fresh).await["langkah"], "sesi");
+    assert_eq!(s.enter(fresh).await["step"], "sesi");
 }
 
 #[sqlx::test(migrator = "agora_api::MIGRATOR")]
-async fn tautan_generik(db: PgPool) {
+async fn generic_link(db: PgPool) {
     let s = Survey::new(db).await;
     let links = format!("/v1/stages/{}/links", s.stage);
     let body = json!({ "label": "Poster", "region_code": "", "quota": 3,
@@ -158,7 +164,7 @@ async fn tautan_generik(db: PgPool) {
     let entered =
         s.c.ok("POST", "/cawi/v1/enter", "", json!({ "token": token }))
             .await;
-    assert_eq!(entered["langkah"], "data_diri");
+    assert_eq!(entered["step"], "data_diri");
 
     let start = async |name: &str, region: &str| {
         let body =
@@ -167,7 +173,7 @@ async fn tautan_generik(db: PgPool) {
     };
     let (status, _) = start("Siti Aminah", "9999").await;
     assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
-    // Balasan untuk yang terdaftar, yang ganda, dan yang tidak dikenal harus sama bentuknya.
+    // Replies for registered, duplicate, and unknown units must have the same shape.
     let mut shapes = vec![];
     let mut codes = vec![];
     for name in ["siti  aminah", "Siti Aminah", "Orang Baru"] {
@@ -180,7 +186,7 @@ async fn tautan_generik(db: PgPool) {
                 .cloned()
                 .collect::<Vec<_>>(),
         );
-        codes.push(body["kode_pribadi"].clone());
+        codes.push(body["personal_code"].clone());
     }
     assert!(shapes.iter().all(|s| *s == shapes[0]));
     let (status, body) = start("Orang Keempat", "3171010001").await;
@@ -189,9 +195,9 @@ async fn tautan_generik(db: PgPool) {
     let resumed =
         s.c.ok("POST", "/cawi/v1/resume", "", json!({ "code": codes[2] }))
             .await;
-    assert_eq!(resumed["langkah"], "sesi");
+    assert_eq!(resumed["step"], "sesi");
 
-    // Yang pertama langsung cocok; dua lainnya menunggu keputusan.
+    // The first one matches directly; the other two wait for a decision.
     let path = format!("/v1/stages/{}/candidates", s.stage);
     let queue = s.ok("GET", &path, Value::Null).await;
     assert_eq!(queue.as_array().unwrap().len(), 2);
@@ -214,7 +220,7 @@ async fn tautan_generik(db: PgPool) {
 }
 
 #[sqlx::test(migrator = "agora_api::MIGRATOR")]
-async fn cakupan_wilayah_dan_organisasi(db: PgPool) {
+async fn region_and_organisation_scope(db: PgPool) {
     let s = Survey::new(db).await;
     s.invite().await;
     let (id, temporary) =
@@ -244,7 +250,7 @@ async fn cakupan_wilayah_dan_organisasi(db: PgPool) {
             .await;
     assert_eq!(status, StatusCode::FORBIDDEN);
 
-    // Organisasi lain tidak melihat apa pun, walaupun perannya lengkap.
+    // Another organisation sees nothing, even with every role.
     let c = Client::new(s.c.db.clone());
     let other = c.admin("Lain", "lain@contoh.id").await;
     let me = c.ok("GET", "/v1/auth/me", &other, Value::Null).await["id"].clone();
@@ -268,7 +274,7 @@ async fn cakupan_wilayah_dan_organisasi(db: PgPool) {
 }
 
 #[sqlx::test(migrator = "agora_api::MIGRATOR")]
-async fn wilayah_berversi_dan_poligon(db: PgPool) {
+async fn versioned_regions_and_polygons(db: PgPool) {
     let s = Survey::new(db).await;
     let csv =
         "kode,nama,tingkat\n3171,Jakarta Selatan Baru,kabupaten\n3171010002,Blok C,blok_sensus\n";
@@ -288,7 +294,7 @@ async fn wilayah_berversi_dan_poligon(db: PgPool) {
     let (status, body) = s.c.call("POST", "/v1/regions/import", &s.token, bad).await;
     assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
     assert!(
-        body["message"].as_str().unwrap().contains("Baris 3"),
+        body["message"].as_str().unwrap().contains("Row 3"),
         "{body}"
     );
 
@@ -303,10 +309,10 @@ async fn wilayah_berversi_dan_poligon(db: PgPool) {
     assert_eq!(areas["features"].as_array().unwrap().len(), 1);
 }
 
-/// Kuesioner belum ada di memori dan kiriman melebihi jumlah koneksi. Dulu semuanya saling
-/// menunggu sampai batas waktu.
+/// The questionnaire is not cached yet and there are more submissions than connections. These used
+/// to wait on each other until they timed out.
 #[sqlx::test(migrator = "agora_api::MIGRATOR")]
-async fn kiriman_serentak_tidak_saling_mengunci(db: PgPool) {
+async fn concurrent_submissions_do_not_deadlock(db: PgPool) {
     let s = Survey::new(db).await;
     let session = s.enter(&s.invite().await[0]).await;
     let token = session["token"].as_str().unwrap();

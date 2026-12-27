@@ -1,11 +1,11 @@
-//! M04 Kuesioner: penyimpanan, versi, dan penerbitan. Aturannya sendiri ada di `agora-form`.
+//! M04 Questionnaire: storage, versions, and publishing. The rules themselves live in `agora-form`.
 //!
-//! Modul lain hanya boleh memanggil antarmuka publik crate ini, bukan tabelnya.
+//! Other modules may only call this crate's public interface, never its tables.
 
 use std::collections::HashMap;
 use std::sync::{Arc, LazyLock, Mutex};
 
-use agora_form::{Periksa, Tingkat};
+use agora_form::{Checked, Level};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use sqlx::{PgConnection, PgExecutor, PgPool};
@@ -13,7 +13,7 @@ use time::OffsetDateTime;
 use utoipa::ToSchema;
 use uuid::Uuid;
 
-/// Kuesioner terbesar di dokumen (1.000 pertanyaan) sekitar 200 KB.
+/// The largest questionnaire in the design document (1,000 questions) is about 200 KB.
 const MAX_SOURCE: usize = 1024 * 1024;
 
 pub use agora_iam::Actor;
@@ -23,9 +23,9 @@ pub struct FormSummary {
     pub id: Uuid,
     pub code: String,
     pub title: String,
-    /// Nomor versi yang masih draf.
+    /// Number of the version that is still a draft.
     pub draft: Option<i32>,
-    /// Nomor versi terbit terakhir.
+    /// Number of the last published version.
     pub published: Option<i32>,
     #[serde(with = "time::serde::rfc3339")]
     pub updated_at: OffsetDateTime,
@@ -42,7 +42,7 @@ pub struct VersionSummary {
 #[derive(Debug, Serialize, ToSchema)]
 pub struct FormDetail {
     pub form: FormSummary,
-    /// Terbaru di depan.
+    /// Newest first.
     pub versions: Vec<VersionSummary>,
 }
 
@@ -53,22 +53,26 @@ pub struct FormVersion {
     pub revision: i32,
     #[serde(with = "time::serde::rfc3339::option")]
     pub published_at: Option<OffsetDateTime>,
-    /// Teks versi terbit sebelumnya, untuk memeriksa kecocokan data lama.
+    /// Text of the previously published version, for checking compatibility with existing data.
     pub previous_source: Option<String>,
 }
 
 #[derive(Clone, Copy, Debug, Deserialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum Template {
-    /// Kerangka singkat yang sudah bisa dipratinjau.
-    Kerangka,
-    /// Contoh pendataan keluarga dari dokumen rancangan.
-    PendataanKeluarga,
+    #[serde(rename = "kosong")]
+    Empty,
+    /// A short starter that can already be previewed.
+    #[serde(rename = "kerangka")]
+    Starter,
+    /// The family enumeration example from the design document.
+    #[serde(rename = "pendataan_keluarga")]
+    FamilyEnumeration,
 }
 
 #[derive(Debug, Deserialize, ToSchema)]
 pub struct NewForm {
-    /// Huruf, angka, dan garis bawah; tidak bisa diubah setelah dibuat.
+    /// Letters, digits, and underscores; cannot be changed once created.
     pub code: String,
     pub title: String,
     pub template: Template,
@@ -77,7 +81,7 @@ pub struct NewForm {
 #[derive(Debug, Deserialize, ToSchema)]
 pub struct SaveDraft {
     pub source: String,
-    /// Revisi yang diubah; ditolak bila sudah ada yang lebih baru.
+    /// The revision being changed; rejected if there is a newer one.
     pub revision: i32,
 }
 
@@ -93,21 +97,21 @@ pub struct Saved {
 
 #[derive(Debug, thiserror::Error)]
 pub enum FormError {
-    #[error("Kuesioner tidak ditemukan.")]
+    #[error("The questionnaire was not found.")]
     NotFound,
     #[error("{0}")]
     Invalid(String),
-    #[error("Kode kuesioner sudah dipakai.")]
+    #[error("The questionnaire code is already in use.")]
     CodeTaken,
-    #[error("Kuesioner ini sudah diubah di tempat lain. Muat ulang sebelum melanjutkan.")]
+    #[error("This questionnaire was changed elsewhere. Reload before continuing.")]
     Stale,
-    #[error("Versi yang sudah terbit tidak bisa diubah.")]
+    #[error("A published version cannot be changed.")]
     Published,
-    #[error("Masih ada draf yang belum terbit.")]
+    #[error("There is still an unpublished draft.")]
     DraftExists,
     #[error(transparent)]
     Database(#[from] sqlx::Error),
-    #[error("kesalahan internal: {0}")]
+    #[error("internal error: {0}")]
     Internal(String),
 }
 
@@ -115,7 +119,7 @@ impl From<FormError> for agora_iam::Error {
     fn from(error: FormError) -> Self {
         use agora_iam::Error;
         match error {
-            FormError::NotFound => Error::NotFound("Kuesioner"),
+            FormError::NotFound => Error::NotFound("The questionnaire"),
             FormError::Invalid(message) => Error::Invalid(message),
             FormError::Database(e) => Error::Database(e),
             FormError::Internal(message) => Error::Internal(message),
@@ -202,21 +206,22 @@ pub async fn get_version(
 pub async fn create(db: &PgPool, actor: Actor, new: NewForm) -> Result<FormDetail, FormError> {
     let code = new.code.trim();
     let title = new.title.trim();
-    if !agora_form::kode_sah(code) {
+    if !agora_form::is_valid_code(code) {
         return Err(FormError::Invalid(
-            "Kode hanya boleh berisi huruf, angka, dan garis bawah, diawali huruf, dan bukan \
-             kata kunci."
+            "A code may only contain letters, digits, and underscores, must start with a letter, and must not be \
+                 a keyword."
                 .to_owned(),
         ));
     }
     if title.is_empty() || title.chars().count() > 200 || title.contains(char::is_control) {
         return Err(FormError::Invalid(
-            "Judul wajib diisi, maksimal 200 karakter.".to_owned(),
+            "A title is required, with at most 200 characters.".to_owned(),
         ));
     }
     let source = match new.template {
-        Template::Kerangka => agora_form::kerangka(code, title),
-        Template::PendataanKeluarga => agora_form::contoh(code, title),
+        Template::Empty => agora_form::empty_form(code, title),
+        Template::Starter => agora_form::starter(code, title),
+        Template::FamilyEnumeration => agora_form::example(code, title),
     };
 
     let id = Uuid::now_v7();
@@ -261,7 +266,8 @@ async fn insert_draft(
     Ok(())
 }
 
-/// Kunci kuesioner selama transaksi, sehingga simpan, terbit, dan versi baru berurutan.
+/// Locks the questionnaire for the transaction, so saving, publishing, and new versions run one
+/// after another.
 async fn lock(conn: &mut PgConnection, org_id: Uuid, id: Uuid) -> Result<String, FormError> {
     sqlx::query_scalar!(
         "SELECT code FROM questionnaire.form WHERE id = $1 AND org_id = $2 FOR UPDATE",
@@ -273,7 +279,7 @@ async fn lock(conn: &mut PgConnection, org_id: Uuid, id: Uuid) -> Result<String,
     .ok_or(FormError::NotFound)
 }
 
-/// Memastikan versi ini draf dan revisinya masih yang terbaru.
+/// Makes sure this version is a draft and its revision is still the latest.
 async fn editable(
     conn: &mut PgConnection,
     id: Uuid,
@@ -298,14 +304,14 @@ async fn editable(
     Ok(())
 }
 
-/// Memeriksa bisa memakan waktu untuk kuesioner besar, jadi tidak di thread async.
-async fn inspect(source: String, previous: Option<String>) -> Result<Periksa, FormError> {
-    tokio::task::spawn_blocking(move || agora_form::periksa(&source, previous.as_deref()))
+/// Checking a large questionnaire can take a while, so it does not run on an async thread.
+async fn inspect(source: String, previous: Option<String>) -> Result<Checked, FormError> {
+    tokio::task::spawn_blocking(move || agora_form::check(&source, previous.as_deref()))
         .await
         .map_err(|e| FormError::Internal(e.to_string()))
 }
 
-/// Draf boleh disimpan walaupun masih mengandung galat.
+/// A draft may be saved even while it still has errors.
 pub async fn save_draft(
     db: &PgPool,
     actor: Actor,
@@ -315,11 +321,11 @@ pub async fn save_draft(
 ) -> Result<Saved, FormError> {
     if draft.source.len() > MAX_SOURCE || draft.source.contains('\0') {
         return Err(FormError::Invalid(
-            "Teks kuesioner terlalu besar atau berisi karakter yang tidak sah.".to_owned(),
+            "The questionnaire text is too large or contains invalid characters.".to_owned(),
         ));
     }
-    let head = inspect(draft.source.clone(), None).await?.kepala;
-    let title = head.map(|h| h.judul.chars().take(200).collect::<String>());
+    let head = inspect(draft.source.clone(), None).await?.header;
+    let title = head.map(|h| h.title.chars().take(200).collect::<String>());
 
     let mut tx = db.begin().await?;
     lock(&mut tx, actor.org_id, id).await?;
@@ -348,7 +354,7 @@ pub async fn save_draft(
     Ok(Saved { revision })
 }
 
-/// Server memeriksa ulang semuanya; pemeriksaan di browser hanya untuk kenyamanan.
+/// The server checks everything again; the browser's check is only a convenience.
 pub async fn publish(
     db: &PgPool,
     actor: Actor,
@@ -361,7 +367,7 @@ pub async fn publish(
 
     let mut tx = db.begin().await?;
     let code = lock(&mut tx, actor.org_id, id).await?;
-    // Revisi yang sama berarti teks yang diperiksa di atas adalah teks yang diterbitkan.
+    // The same revision means the text checked above is the text being published.
     editable(&mut tx, id, number, revision).await?;
     if version.revision != revision {
         return Err(FormError::Stale);
@@ -400,36 +406,37 @@ pub async fn publish(
     get(db, actor.org_id, id).await
 }
 
-fn not_ready(result: &Periksa, code: &str, number: i32) -> Option<String> {
-    let mut errors = result
-        .masalah
-        .iter()
-        .filter(|m| m.tingkat == Tingkat::Galat);
+fn not_ready(result: &Checked, code: &str, number: i32) -> Option<String> {
+    let empty = |f: &agora_form::Form| f.model.blocks.iter().all(|b| b.questions.is_empty());
+    if result.form.as_ref().is_some_and(empty) {
+        return Some("The questionnaire has no questions yet.".to_owned());
+    }
+    let mut errors = result.problems.iter().filter(|m| m.level == Level::Error);
     if let Some(first) = errors.next() {
         return Some(format!(
-            "Belum bisa terbit: masih ada {} galat. Baris {}: {}",
+            "Cannot publish yet: {} errors remain. Line {}: {}",
             errors.count() + 1,
-            first.baris,
-            first.pesan
+            first.line,
+            first.message
         ));
     }
-    if let Some(test) = result.uji.iter().find(|u| !u.lulus) {
+    if let Some(test) = result.scenarios.iter().find(|u| !u.passed) {
         return Some(format!(
-            "Belum bisa terbit: skenario \"{}\" tidak lulus.",
-            test.nama
+            "Cannot publish yet: scenario \"{}\" does not pass.",
+            test.name
         ));
     }
-    let head = result.kepala.as_ref()?;
-    if head.kode != code {
-        return Some(format!("Kode kuesioner harus tetap \"{code}\"."));
+    let head = result.header.as_ref()?;
+    if head.code != code {
+        return Some(format!("The questionnaire code must stay \"{code}\"."));
     }
-    if i64::from(head.versi) != i64::from(number) {
-        return Some(format!("Nomor versi di teks harus {number}."));
+    if i64::from(head.version) != i64::from(number) {
+        return Some(format!("The version number in the text must be {number}."));
     }
     None
 }
 
-/// Draf baru dari versi terbit terakhir.
+/// A new draft from the last published version.
 pub async fn new_version(db: &PgPool, actor: Actor, id: Uuid) -> Result<FormDetail, FormError> {
     let mut tx = db.begin().await?;
     lock(&mut tx, actor.org_id, id).await?;
@@ -444,8 +451,8 @@ pub async fn new_version(db: &PgPool, actor: Actor, id: Uuid) -> Result<FormDeta
         return Err(FormError::DraftExists);
     }
     let number = latest.number + 1;
-    let source = agora_form::ganti_versi(&latest.source, number.unsigned_abs())
-        .ok_or_else(|| FormError::Internal("versi terbit tidak bisa dibaca".to_owned()))?;
+    let source = agora_form::with_version(&latest.source, number.unsigned_abs())
+        .ok_or_else(|| FormError::Internal("a published version cannot be read".to_owned()))?;
     insert_draft(&mut tx, actor, id, number, &source).await?;
     sqlx::query!(
         "UPDATE questionnaire.form SET updated_at = now() WHERE id = $1",
@@ -457,7 +464,7 @@ pub async fn new_version(db: &PgPool, actor: Actor, id: Uuid) -> Result<FormDeta
     get(db, actor.org_id, id).await
 }
 
-/// Versi terbit yang siap dihitung.
+/// A published version, ready to evaluate.
 pub struct Compiled {
     pub source: String,
     pub form: agora_form::Form,
@@ -465,10 +472,10 @@ pub struct Compiled {
 
 type Cache = Mutex<HashMap<(Uuid, i32), Arc<Compiled>>>;
 
-/// Versi terbit tidak pernah berubah, jadi hasil pemeriksaannya aman disimpan di memori.
+/// Published versions never change, so their checked form is safe to keep in memory.
 ///
-/// Di dalam transaksi, berikan koneksi transaksinya. Meminta koneksi kedua bisa membuat semua
-/// permintaan saling menunggu saat koneksi habis.
+/// Inside a transaction, pass the transaction's connection. Asking for a second connection can make
+/// every request wait on the others once the pool runs out.
 pub async fn compiled(
     db: impl PgExecutor<'_>,
     id: Uuid,
@@ -490,7 +497,7 @@ pub async fn compiled(
     let form = inspect(source.clone(), None)
         .await?
         .form
-        .ok_or_else(|| FormError::Internal("versi terbit tidak bisa dibaca".to_owned()))?;
+        .ok_or_else(|| FormError::Internal("a published version cannot be read".to_owned()))?;
     let compiled = Arc::new(Compiled { source, form });
     let mut cache = CACHE.lock().unwrap();
     if cache.len() >= 64 {

@@ -1,4 +1,4 @@
-//! Autentikasi dua faktor dari pendaftaran sampai pemulihan.
+//! Two-factor authentication from enrolment to recovery.
 
 mod common;
 
@@ -9,8 +9,8 @@ use sqlx::PgPool;
 
 const ME: &str = "/v1/auth/me";
 
-/// Kode untuk `offset` langkah dari sekarang, dihitung di PostgreSQL supaya tidak memakai
-/// kode yang sedang diuji.
+/// Code for `offset` steps from now, computed in PostgreSQL so it does not rely on the code under
+/// test.
 async fn code(db: &PgPool, secret: &str, offset: i64) -> String {
     let key = data_encoding::BASE32_NOPAD
         .decode(secret.as_bytes())
@@ -29,7 +29,7 @@ async fn code(db: &PgPool, secret: &str, offset: i64) -> String {
 }
 
 #[sqlx::test(migrator = "agora_api::MIGRATOR")]
-async fn daftar_masuk_dan_pulihkan(db: PgPool) {
+async fn enrol_sign_in_and_recover(db: PgPool) {
     sqlx::query("CREATE EXTENSION IF NOT EXISTS pgcrypto")
         .execute(&db)
         .await
@@ -39,7 +39,7 @@ async fn daftar_masuk_dan_pulihkan(db: PgPool) {
     let (id, temporary) = c.create(&admin, "budi@contoh.id", json!(["petugas"])).await;
     let budi = c.activate("budi@contoh.id", &temporary).await;
 
-    // Kewajiban organisasi menutup semua hal lain sampai dua faktor aktif.
+    // The organisation's requirement blocks everything else until two-factor is active.
     let rule = json!({ "require_two_factor": true });
     c.ok("PUT", "/v1/organization", &admin, rule).await;
     let me = c.ok("GET", ME, &budi, Value::Null).await;
@@ -50,7 +50,7 @@ async fn daftar_masuk_dan_pulihkan(db: PgPool) {
     let (status, body) = c.call("GET", "/v1/me/responses", &budi, Value::Null).await;
     assert_eq!(
         (status, &body["code"]),
-        (StatusCode::FORBIDDEN, &json!("wajib_dua_faktor"))
+        (StatusCode::FORBIDDEN, &json!("must_enroll"))
     );
 
     let setup = c
@@ -74,7 +74,7 @@ async fn daftar_masuk_dan_pulihkan(db: PgPool) {
         Value::Null
     );
 
-    // Kata sandi saja tidak lagi cukup, termasuk untuk mengganti kata sandi.
+    // The password alone is no longer enough, not even to change the password.
     let half = c.token("budi@contoh.id", PASSWORD).await;
     assert_eq!(c.ok("GET", ME, &half, Value::Null).await["needs"], "kode");
     for (method, path, body) in [
@@ -89,7 +89,7 @@ async fn daftar_masuk_dan_pulihkan(db: PgPool) {
         let (status, body) = c.call(method, path, &half, body).await;
         assert_eq!(
             (status, &body["code"]),
-            (StatusCode::FORBIDDEN, &json!("perlu_kode")),
+            (StatusCode::FORBIDDEN, &json!("code_required")),
             "{path}"
         );
     }
@@ -107,13 +107,13 @@ async fn daftar_masuk_dan_pulihkan(db: PgPool) {
             "kode hanya berlaku sekali"
         );
     }
-    // Kode pemulihan sekali pakai.
+    // Recovery codes work once.
     let recovery = json!({ "code": codes[0].as_str().unwrap().to_lowercase() });
     c.ok("POST", verify, &again, recovery.clone()).await;
     let third = c.token("budi@contoh.id", PASSWORD).await;
     let (status, _) = c.call("POST", verify, &third, recovery).await;
     assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
-    // Menebak dibatasi.
+    // Guessing is limited.
     let mut last = status;
     for _ in 0..6 {
         last = c
@@ -123,12 +123,12 @@ async fn daftar_masuk_dan_pulihkan(db: PgPool) {
     }
     assert_eq!(last, StatusCode::TOO_MANY_REQUESTS);
 
-    // Admin mengatur ulang akun yang ponselnya hilang.
+    // An admin resets an account whose phone was lost.
     let reset = format!("/v1/users/{id}/password");
     let (status, body) = c.call("POST", &reset, &admin, Value::Null).await;
     assert_eq!(
         (status, &body["code"]),
-        (StatusCode::FORBIDDEN, &json!("wajib_dua_faktor"))
+        (StatusCode::FORBIDDEN, &json!("must_enroll"))
     );
     sqlx::query("UPDATE iam.org SET require_two_factor = false")
         .execute(&db)

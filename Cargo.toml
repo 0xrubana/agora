@@ -8,12 +8,12 @@ edition = "2024"
 publish = false
 
 [workspace.dependencies]
-# Inti tanpa I/O
+# Core without I/O
 agora-form = { path = "crates/agora-form" }
 agora-sampling = { path = "crates/agora-sampling" }
 agora-sync-proto = { path = "crates/agora-sync-proto" }
 
-# Modul backend
+# Backend modules
 agora-iam = { path = "crates/modules/iam" }
 agora-questionnaire = { path = "crates/modules/questionnaire" }
 agora-region = { path = "crates/modules/region" }
@@ -31,7 +31,7 @@ agora-notify = { path = "crates/modules/notify" }
 
 agora-worker = { path = "crates/agora-worker" }
 
-# Pustaka luar
+# External libraries
 aes-gcm = "0.11.1"
 argon2 = "0.6.0"
 axum = "0.8.9"
@@ -67,17 +67,17 @@ unsafe_code = "forbid"
 all = "warn"
 
 [profile.dev]
-# Cukup untuk jejak galat; penautan jauh lebih cepat.
+# Enough for backtraces; linking is much faster.
 debug = "line-tables-only"
 
-# Argon2 tanpa optimasi membuat masuk dan uji lambat saat pengembangan.
+# Unoptimised Argon2 makes signing in and testing slow during development.
 [profile.dev.package.argon2]
 opt-level = 3
 
 [profile.dev.package.blake2]
 opt-level = 3
 
-# Untuk agora-form-wasm: ukuran unduhan lebih penting daripada lama kompilasi.
+# For agora-form-wasm: download size matters more than compile time.
 [profile.wasm]
 inherits = "release"
 opt-level = "s"

@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT id, org_id, campaign_id, stage_id, form_id, form_version, unit_id, kind, region_code,\n                status, channel, holder, counted, outcome, active_seconds, started_at, submitted_at,\n                updated_at\n         FROM response.response\n         WHERE org_id = $1 AND ($2::uuid IS NULL OR stage_id = $2)\n           AND ($3::uuid IS NULL OR holder = $3)\n           AND (cardinality($4::text[]) = 0 OR status = ANY($4))\n           AND starts_with(region_code, $5) AND ($6::text IS NULL OR kind = $6)\n           AND EXISTS (SELECT 1 FROM unnest($7::text[]) p WHERE starts_with(region_code, p))\n           AND ($10::uuid[] IS NULL OR id = ANY($10))\n         -- Yang paling lama menunggu di depan.\n         ORDER BY submitted_at NULLS LAST, region_code, id LIMIT $8 OFFSET $9",
+  "query": "SELECT id, org_id, campaign_id, stage_id, form_id, form_version, unit_id, kind, region_code,\n                status, channel, holder, counted, outcome, active_seconds, started_at, submitted_at,\n                updated_at\n         FROM response.response\n         WHERE org_id = $1 AND ($2::uuid IS NULL OR stage_id = $2)\n           AND ($3::uuid IS NULL OR holder = $3)\n           AND (cardinality($4::text[]) = 0 OR status = ANY($4))\n           AND starts_with(region_code, $5) AND ($6::text IS NULL OR kind = $6)\n           AND EXISTS (SELECT 1 FROM unnest($7::text[]) p WHERE starts_with(region_code, p))\n           AND ($10::uuid[] IS NULL OR id = ANY($10))\n         -- Longest waiting first.\n         ORDER BY submitted_at NULLS LAST, region_code, id LIMIT $8 OFFSET $9",
   "describe": {
     "columns": [
       {
@@ -237,5 +237,5 @@
       false
     ]
   },
-  "hash": "bb651ecaea24b51f080e479fa97de6be7d0ff0aeb6f08c616d9289befbcd6ef5"
+  "hash": "b65fc3e13e3d712f35b4b5312e507dd21f67bc502a25b5c82ee9e8bf2b68ef63"
 }

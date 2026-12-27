@@ -1,1 +1,1 @@
-//! Penyimpanan dan sinkronisasi di Android (fase 3).
+//! Storage and synchronisation on Android (phase 3).

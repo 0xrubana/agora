@@ -10,9 +10,9 @@ use utoipa::ToSchema;
 
 #[derive(Serialize, ToSchema)]
 pub struct ErrorBody {
-    /// Tetap antarversi, untuk dibaca program.
+    /// Stable across versions, meant for programs.
     code: &'static str,
-    /// Untuk ditampilkan ke pengguna.
+    /// Meant to be shown to users.
     message: String,
 }
 
@@ -45,12 +45,12 @@ impl From<FormError> for ApiError {
     }
 }
 
-/// Rinciannya hanya untuk log.
+/// Details are for the log only.
 fn internal(error: &dyn std::fmt::Display) -> Response {
     eprintln!("agora-api: {error}");
     let body = ErrorBody {
-        code: "kesalahan_server",
-        message: "Terjadi kesalahan di server.".to_owned(),
+        code: "server_error",
+        message: "Something went wrong on the server.".to_owned(),
     };
     (StatusCode::INTERNAL_SERVER_ERROR, Json(body)).into_response()
 }
@@ -60,41 +60,43 @@ impl IntoResponse for ApiError {
         let (status, code, message) = match self {
             ApiError::Unauthenticated => (
                 StatusCode::UNAUTHORIZED,
-                "belum_masuk",
-                "Sesi tidak berlaku. Masuk kembali.".to_owned(),
+                "unauthenticated",
+                "Your session is no longer valid. Sign in again.".to_owned(),
             ),
             ApiError::MustChangePassword => (
                 StatusCode::FORBIDDEN,
-                "wajib_ganti_sandi",
-                "Ganti kata sandi sementara terlebih dahulu.".to_owned(),
+                "must_change_password",
+                "Change the temporary password first.".to_owned(),
             ),
             ApiError::NeedsCode => (
                 StatusCode::FORBIDDEN,
-                "perlu_kode",
-                "Masukkan kode autentikasi dua faktor terlebih dahulu.".to_owned(),
+                "code_required",
+                "Enter the two-factor authentication code first.".to_owned(),
             ),
             ApiError::MustEnroll => (
                 StatusCode::FORBIDDEN,
-                "wajib_dua_faktor",
-                "Aktifkan autentikasi dua faktor terlebih dahulu.".to_owned(),
+                "must_enroll",
+                "Enable two-factor authentication first.".to_owned(),
             ),
             ApiError::Forbidden => (
                 StatusCode::FORBIDDEN,
-                "tidak_berhak",
-                "Peran Anda tidak memiliki akses ke bagian ini.".to_owned(),
+                "forbidden",
+                "Your role does not have access to this part.".to_owned(),
             ),
             ApiError::Iam(error) => {
                 let (status, code) = match &error {
-                    IamError::InvalidCredentials => (StatusCode::UNAUTHORIZED, "kredensial_salah"),
-                    IamError::TooManyAttempts => {
-                        (StatusCode::TOO_MANY_REQUESTS, "terlalu_banyak_percobaan")
+                    IamError::InvalidCredentials => {
+                        (StatusCode::UNAUTHORIZED, "invalid_credentials")
                     }
-                    IamError::WrongPassword => (StatusCode::UNPROCESSABLE_ENTITY, "sandi_salah"),
-                    IamError::Invalid(_) => (StatusCode::UNPROCESSABLE_ENTITY, "tidak_valid"),
-                    IamError::EmailTaken => (StatusCode::CONFLICT, "email_dipakai"),
-                    IamError::LastAdmin => (StatusCode::CONFLICT, "admin_terakhir"),
-                    IamError::OwnPassword => (StatusCode::CONFLICT, "akun_sendiri"),
-                    IamError::NotFound => (StatusCode::NOT_FOUND, "tidak_ditemukan"),
+                    IamError::TooManyAttempts => {
+                        (StatusCode::TOO_MANY_REQUESTS, "too_many_attempts")
+                    }
+                    IamError::WrongPassword => (StatusCode::UNPROCESSABLE_ENTITY, "wrong_password"),
+                    IamError::Invalid(_) => (StatusCode::UNPROCESSABLE_ENTITY, "invalid"),
+                    IamError::EmailTaken => (StatusCode::CONFLICT, "email_taken"),
+                    IamError::LastAdmin => (StatusCode::CONFLICT, "last_admin"),
+                    IamError::OwnPassword => (StatusCode::CONFLICT, "own_account"),
+                    IamError::NotFound => (StatusCode::NOT_FOUND, "not_found"),
                     IamError::Database(_) | IamError::Internal(_) => {
                         return internal(&error);
                     }
@@ -104,23 +106,23 @@ impl IntoResponse for ApiError {
             ApiError::Module(error) => {
                 use agora_iam::Error;
                 let (status, code) = match &error {
-                    Error::NotFound(_) => (StatusCode::NOT_FOUND, "tidak_ditemukan"),
-                    Error::Invalid(_) => (StatusCode::UNPROCESSABLE_ENTITY, "tidak_valid"),
-                    Error::Conflict(_) => (StatusCode::CONFLICT, "bentrok"),
-                    Error::Forbidden => (StatusCode::FORBIDDEN, "tidak_berhak"),
-                    Error::TooMany => (StatusCode::TOO_MANY_REQUESTS, "terlalu_banyak_percobaan"),
+                    Error::NotFound(_) => (StatusCode::NOT_FOUND, "not_found"),
+                    Error::Invalid(_) => (StatusCode::UNPROCESSABLE_ENTITY, "invalid"),
+                    Error::Conflict(_) => (StatusCode::CONFLICT, "conflict"),
+                    Error::Forbidden => (StatusCode::FORBIDDEN, "forbidden"),
+                    Error::TooMany => (StatusCode::TOO_MANY_REQUESTS, "too_many_attempts"),
                     Error::Database(_) | Error::Internal(_) => return internal(&error),
                 };
                 (status, code, error.to_string())
             }
             ApiError::Form(error) => {
                 let (status, code) = match &error {
-                    FormError::NotFound => (StatusCode::NOT_FOUND, "tidak_ditemukan"),
-                    FormError::Invalid(_) => (StatusCode::UNPROCESSABLE_ENTITY, "tidak_valid"),
-                    FormError::CodeTaken => (StatusCode::CONFLICT, "kode_dipakai"),
-                    FormError::Stale => (StatusCode::CONFLICT, "revisi_lama"),
-                    FormError::Published => (StatusCode::CONFLICT, "sudah_terbit"),
-                    FormError::DraftExists => (StatusCode::CONFLICT, "draf_sudah_ada"),
+                    FormError::NotFound => (StatusCode::NOT_FOUND, "not_found"),
+                    FormError::Invalid(_) => (StatusCode::UNPROCESSABLE_ENTITY, "invalid"),
+                    FormError::CodeTaken => (StatusCode::CONFLICT, "code_taken"),
+                    FormError::Stale => (StatusCode::CONFLICT, "stale_revision"),
+                    FormError::Published => (StatusCode::CONFLICT, "published"),
+                    FormError::DraftExists => (StatusCode::CONFLICT, "draft_exists"),
                     FormError::Database(_) | FormError::Internal(_) => return internal(&error),
                 };
                 (status, code, error.to_string())

@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
 
-	/** Satu tindakan tanpa isian. `ask` meminta kepastian untuk yang tidak bisa dibatalkan. */
+	/** One action without input. `ask` requests confirmation for anything that cannot be undone. */
 	let {
 		label,
 		action,

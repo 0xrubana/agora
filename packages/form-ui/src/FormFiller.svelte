@@ -3,7 +3,7 @@
 	import type { Engine } from './engine.ts';
 	import QuestionField from './QuestionField.svelte';
 	import { uuid } from './events.ts';
-	import type { Isian, Jawaban, MediaStore, Mode, Model, Perubahan, Pesan } from './types.ts';
+	import type { Answers, Answer, MediaStore, Mode, Model, Change, Message } from './types.ts';
 
 	let {
 		engine,
@@ -15,80 +15,82 @@
 		onsubmit,
 		media,
 		busy = false,
-		extra
+		extra,
+		block = $bindable(0)
 	}: {
 		engine: Engine;
 		model: Model;
-		answers: Isian;
+		answers: Answers;
 		mode?: Mode;
 		readonly?: boolean;
-		/** Dipanggil untuk setiap perubahan, supaya bisa dikirim sebagai peristiwa. */
-		onchange?: (change: Perubahan) => void;
+		/** Called for every change, so it can be sent as an event. */
+		onchange?: (change: Change) => void;
 		onsubmit?: () => void;
-		/** Tanpa ini, pertanyaan foto dan berkas hanya diberi keterangan. */
+		/** Without this, photo and file questions only show a note. */
 		media?: MediaStore;
 		busy?: boolean;
-		/** Tambahan di bawah pertanyaan, misalnya catatan pengawas. */
+		/** Extra content below a question, for example supervisor notes. */
 		extra?: Snippet<[string, string | null]>;
+		/** Index of the open block. */
+		block?: number;
 	} = $props();
 
 	const uid = $props.id();
-	let block = $state(0);
 	let row = $state<string | null>(null);
 	let reviewed = $state(false);
 
-	// Blok bisa berkurang saat kuesioner sedang disusun.
-	const current = $derived(Math.min(block, Math.max(model.blok.length - 1, 0)));
-	const view = $derived(engine.view(answers, { mode, blok: current, baris: row }));
-	const active = $derived(view.aktif);
-	const info = $derived(model.blok[current]);
-	const roster = $derived(model.roster.find((r) => r.kode === info?.roster));
-	const variables = $derived(new Map(model.variabel.map((v) => [v.id, v])));
-	const t = (text: Record<string, string> | undefined) => text?.[model.bahasa] ?? '';
+	// Blocks can disappear while the questionnaire is being designed.
+	const current = $derived(Math.min(block, Math.max(model.blocks.length - 1, 0)));
+	const view = $derived(engine.view(answers, { mode, block: current, row }));
+	const active = $derived(view.active);
+	const info = $derived(model.blocks[current]);
+	const roster = $derived(model.roster.find((r) => r.code === info?.roster));
+	const variables = $derived(new Map(model.variables.map((v) => [v.id, v])));
+	const t = (text: Record<string, string> | undefined) => text?.[model.language] ?? '';
 
-	const messagesAt = (id: string): Pesan[] =>
-		view.pesan.filter(
-			(p) => p.pada === id && (p.baris ?? active?.kunci ?? null) === (active?.kunci ?? null) && (p.waktu === 'mengisi' || reviewed)
+	const messagesAt = (id: string): Message[] =>
+		view.messages.filter(
+			(p) => p.anchor === id && (p.row ?? active?.key ?? null) === (active?.key ?? null) && (p.when === 'mengisi' || reviewed)
 		);
 
-	function answerOf(id: string): Jawaban | undefined {
-		if (!roster) return answers.nilai[id];
-		return answers.baris[roster.id]?.find((r) => r.kunci === active?.kunci)?.nilai[id];
+	function answerOf(id: string): Answer | undefined {
+		if (!roster) return answers.values[id];
+		return answers.rows[roster.id]?.find((r) => r.key === active?.key)?.values[id];
 	}
 
-	function setAnswer(id: string, answer: Jawaban | undefined) {
-		const values = roster ? answers.baris[roster.id]?.find((r) => r.kunci === active?.kunci)?.nilai : answers.nilai;
+	function setAnswer(id: string, answer: Answer | undefined) {
+		const values = roster ? answers.rows[roster.id]?.find((r) => r.key === active?.key)?.values : answers.values;
 		if (!values) return;
 		if (answer) values[id] = answer;
 		else delete values[id];
-		onchange?.({ jenis: 'jawab', roster: roster?.id ?? null, baris: roster ? (active?.kunci ?? null) : null, variabel: id, jawaban: answer ?? null });
+		onchange?.({ kind: 'jawab', roster: roster?.id ?? null, row: roster ? (active?.key ?? null) : null, variable: id, answer: answer ?? null });
 	}
 
 	function setReason(key: string, text: string) {
-		answers.alasan[key] = text;
-		onchange?.({ jenis: 'alasan', kunci: key, teks: text });
+		answers.reasons[key] = text;
+		onchange?.({ kind: 'alasan', key, text });
 	}
 
 	function addRow() {
 		if (!roster) return;
-		const kunci = uuid();
-		// Dibaca ulang setelah dibuat: hasil `??=` adalah larik mentah yang tidak dipantau Svelte.
-		answers.baris[roster.id] ??= [];
-		answers.baris[roster.id]?.push({ kunci, nilai: {} });
-		onchange?.({ jenis: 'tambah_baris', roster: roster.id, baris: kunci });
-		row = kunci;
+		const key = uuid();
+		// Read again after creation: the result of `??=` is a raw array that Svelte does not track.
+		answers.rows[roster.id] ??= [];
+		answers.rows[roster.id]?.push({ key, values: {} });
+		onchange?.({ kind: 'tambah_baris', roster: roster.id, row: key });
+		row = key;
 	}
 
 	function removeRow() {
 		if (!roster) return;
-		const rows = answers.baris[roster.id];
-		const label = active?.baris.find((r) => r.kunci === active.kunci)?.label;
+		const rows = answers.rows[roster.id];
+		const label = active?.rows.find((r) => r.key === active.key)?.label;
 		if (!rows || !active || !confirm(`Hapus ${label} beserta semua jawabannya?`)) return;
 		rows.splice(
-			rows.findIndex((r) => r.kunci === active.kunci),
+			rows.findIndex((r) => r.key === active.key),
 			1
 		);
-		onchange?.({ jenis: 'hapus_baris', roster: roster.id, baris: active.kunci ?? '' });
+		onchange?.({ kind: 'hapus_baris', roster: roster.id, row: active.key ?? '' });
 		row = null;
 	}
 
@@ -98,21 +100,21 @@
 	}
 
 	const parts = $derived(
-		model.blok.map((b, index) => {
-			const s = view.blok[index];
-			const state = s?.galat ? `${s.galat} perlu diperbaiki` : s?.kurang ? `kurang ${s.kurang}` : s?.terjawab ? 'lengkap' : '';
-			return { id: b.id, index, title: t(b.judul), state, bad: !!s?.galat };
+		model.blocks.map((b, index) => {
+			const s = view.blocks[index];
+			const state = s?.errors ? `${s.errors} perlu diperbaiki` : s?.missing ? `kurang ${s.missing}` : s?.answered ? 'lengkap' : '';
+			return { id: b.id, index, title: t(b.title), state, bad: !!s?.errors };
 		})
 	);
 	const questions = $derived(
-		(active?.pertanyaan ?? []).flatMap((q) => {
+		(active?.questions ?? []).flatMap((q) => {
 			const variable = variables.get(q.id);
 			return variable ? [{ q, variable }] : [];
 		})
 	);
 
 	const problems = $derived(
-		view.pesan.filter((p) => p.tingkat === 'galat' || (p.minta_alasan && !answers.alasan[p.kunci]?.trim()))
+		view.messages.filter((p) => p.level === 'galat' || (p.ask_reason && !answers.reasons[p.key]?.trim()))
 	);
 </script>
 
@@ -132,37 +134,37 @@
 			{/each}
 		</nav>
 
-		<h2>{t(info.judul)}</h2>
+		<h2>{t(info.title)}</h2>
 		{#if roster}
-			{#if info.cara === 'daftar_baris' && roster.konsep}<p class="hint max-w-prose">{t(roster.konsep)}</p>{/if}
+			{#if info.block_mode === 'daftar_baris' && roster.concept}<p class="hint max-w-prose">{t(roster.concept)}</p>{/if}
 			<div class="flex flex-wrap gap-2">
-				{#each active.baris as r (r.kunci)}
-					<button type="button" class={['btn', r.kunci === active.kunci && 'btn-on']} aria-pressed={r.kunci === active.kunci} onclick={() => (row = r.kunci)}>
+				{#each active.rows as r (r.key)}
+					<button type="button" class={['btn', r.key === active.key && 'btn-on']} aria-pressed={r.key === active.key} onclick={() => (row = r.key)}>
 						{r.label}
-						{#if r.galat}<span class="badge badge-danger">perbaiki</span>{:else if r.kurang}<span class="badge">kurang {r.kurang}</span>{/if}
+						{#if r.errors}<span class="badge badge-danger">perbaiki</span>{:else if r.missing}<span class="badge">kurang {r.missing}</span>{/if}
 					</button>
 				{/each}
-				{#if info.cara === 'daftar_baris' && !readonly}
+				{#if info.block_mode === 'daftar_baris' && !readonly}
 					<button type="button" class="btn border-dashed" onclick={addRow}>Tambah {t(roster.label).toLowerCase()}</button>
-				{:else if !active.baris.length}
+				{:else if !active.rows.length}
 					<p class="hint">Belum ada {t(roster.label).toLowerCase()}.{readonly ? '' : ' Tambahkan di bagian sebelumnya.'}</p>
 				{/if}
 			</div>
 		{/if}
 
 		<div class="grid min-w-0 gap-6">
-			{#each questions as { q, variable } (`${active.kunci}/${q.id}`)}
+			{#each questions as { q, variable } (`${active.key}/${q.id}`)}
 				<QuestionField
 					{model}
 					{variable}
 					question={q}
 					answer={answerOf(q.id)}
 					messages={messagesAt(q.id)}
-					reasons={answers.alasan}
-					uid={`${uid}-${active.kunci ?? ''}-${q.id}`}
+					reasons={answers.reasons}
+					uid={`${uid}-${active.key ?? ''}-${q.id}`}
 					onanswer={(a) => setAnswer(q.id, a)}
 					onreason={setReason}
-					rowKey={active.kunci}
+					rowKey={active.key}
 					{media}
 					{readonly}
 					{extra}
@@ -170,13 +172,13 @@
 			{/each}
 		</div>
 
-		{#if info.cara === 'daftar_baris' && active.kunci && !readonly}
-			<div><button type="button" class="btn btn-danger" onclick={removeRow}>Hapus {active.baris.find((r) => r.kunci === active.kunci)?.label}</button></div>
+		{#if info.block_mode === 'daftar_baris' && active.key && !readonly}
+			<div><button type="button" class="btn btn-danger" onclick={removeRow}>Hapus {active.rows.find((r) => r.key === active.key)?.label}</button></div>
 		{/if}
 
 		<div class="flex justify-between gap-3 border-t border-line pt-4">
 			<button type="button" class="btn" disabled={current === 0} onclick={() => open(current - 1)}>Kembali</button>
-			{#if current < model.blok.length - 1}
+			{#if current < model.blocks.length - 1}
 				<button type="button" class={['btn', !readonly && 'btn-primary']} onclick={() => open(current + 1)}>Lanjut</button>
 			{:else if !readonly}
 				<button type="button" class={['btn', !(reviewed && onsubmit) && 'btn-primary']} onclick={() => (reviewed = true)}>Periksa isian</button>
@@ -184,19 +186,19 @@
 		</div>
 
 		{#if reviewed && !readonly}
-			<section class={['alert grid gap-2', view.bisa_kirim && 'alert-ok']} role="status">
-				{#if view.bisa_kirim}
+			<section class={['alert grid gap-2', view.can_submit && 'alert-ok']} role="status">
+				{#if view.can_submit}
 					<p>Isian lengkap dan siap dikirim.</p>
 					{#if onsubmit}<div><button type="button" class="btn btn-primary" disabled={busy} onclick={onsubmit}>{busy ? 'Mengirim…' : 'Kirim isian'}</button></div>{/if}
 				{:else}
-					{#if view.kurang}<p>{view.kurang} pertanyaan wajib belum dijawab.</p>{/if}
+					{#if view.missing}<p>{view.missing} pertanyaan wajib belum dijawab.</p>{/if}
 					<ul class="grid list-disc gap-1 pl-5">
-						{#each problems as p (p.kunci)}
+						{#each problems as p (p.key)}
 							<li>
-								{#if p.blok !== null}
-									<button type="button" class="link text-left" onclick={() => open(p.blok ?? 0, p.baris)}>{p.label_baris ? `${p.label_baris}: ` : ''}{p.teks}</button>
-								{:else}{p.teks}{/if}
-								{#if p.tingkat !== 'galat'}(perlu alasan){/if}
+								{#if p.block !== null}
+									<button type="button" class="link text-left" onclick={() => open(p.block ?? 0, p.row)}>{p.row_label ? `${p.row_label}: ` : ''}{p.text}</button>
+								{:else}{p.text}{/if}
+								{#if p.level !== 'galat'}(perlu alasan){/if}
 							</li>
 						{/each}
 					</ul>

@@ -1,3 +1,3 @@
 # CAPI Android
 
-Dikerjakan di fase 3 dengan Tauri 2, setelah uji kinerja WebView di ponsel petugas. Folder ini sengaja belum berisi kode.
+Planned for phase 3 with Tauri 2, after testing WebView performance on field workers' phones. This folder intentionally has no code yet.

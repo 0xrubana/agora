@@ -1,6 +1,6 @@
-import { validCode, type BarisUji, type BlokLengkap, type Isian, type ModelLengkap, type NilaiUji, type Tampilan, type Uji, type VariabelLengkap } from '@agora/form-ui';
+import { validCode, type ScenarioRow, type FullBlock, type Answers, type FullModel, type ScenarioValue, type View, type Scenario, type FullVariable } from '@agora/form-ui';
 
-export type Kind = VariabelLengkap['tipe'];
+export type Kind = FullVariable['data_type'];
 
 export const KINDS: { id: Kind; name: string }[] = [
 	{ id: 'pilihan', name: 'Pilih satu' },
@@ -18,7 +18,7 @@ export const KINDS: { id: Kind; name: string }[] = [
 export const isChoice = (kind: Kind) => kind === 'pilihan' || kind === 'pilihan_ganda';
 export const isNumber = (kind: Kind) => kind === 'bulat' || kind === 'desimal';
 
-/** Kode dari teks bebas, unik, dan bukan kata kunci. */
+/** A code from free text: unique and not a keyword. */
 export function newCode(text: string, taken: string[], fallback = 'pertanyaan'): string {
 	const words = text
 		.toLowerCase()
@@ -35,96 +35,95 @@ export function newCode(text: string, taken: string[], fallback = 'pertanyaan'):
 	return code;
 }
 
-export const takenCodes = (m: ModelLengkap) => [...m.variabel.map((v) => v.kode), ...m.roster.map((r) => r.kode)];
+export const takenCodes = (m: FullModel) => [...m.variables.map((v) => v.code), ...m.roster.map((r) => r.code)];
 
-/** Variabel satu roster harus berurutan, karena ditulis dalam satu kelompok. */
-export function insertVariable(m: ModelLengkap, v: VariabelLengkap) {
-	const last = m.variabel.findLastIndex((x) => x.roster === v.roster);
-	m.variabel.splice(last < 0 ? m.variabel.length : last + 1, 0, v);
+/** Variables of one roster must be consecutive, because they are written as one group. */
+export function insertVariable(m: FullModel, v: FullVariable) {
+	const last = m.variables.findLastIndex((x) => x.roster === v.roster);
+	m.variables.splice(last < 0 ? m.variables.length : last + 1, 0, v);
 }
 
-export function addQuestion(m: ModelLengkap, block: BlokLengkap, text: string, kind: Kind) {
-	const kode = newCode(text, takenCodes(m));
-	const v: VariabelLengkap = { id: `v_${kode}`, kode, label: { [m.bahasa]: text }, tipe: kind, kerahasiaan: 'umum', ...(block.roster && { roster: block.roster }) };
+export function addQuestion(m: FullModel, block: FullBlock, text: string, kind: Kind, code: string, required: boolean) {
+	const v: FullVariable = { id: `v_${code}`, code, label: { [m.language]: text }, data_type: kind, confidentiality: 'umum', ...(block.roster && { roster: block.roster }) };
 	insertVariable(m, v);
 	setKind(m, v, kind);
-	block.pertanyaan.push({ variabel: kode, teks: { wawancara: { [m.bahasa]: text } }, wajib: true });
+	block.questions.push({ variable: code, text: { interview: { [m.language]: text } }, required });
 }
 
-export function setKind(m: ModelLengkap, v: VariabelLengkap, kind: Kind) {
-	v.tipe = kind;
-	delete v.ke;
-	delete v.saring;
-	delete v.kecuali_diri;
-	if (!isNumber(kind)) delete v.satuan;
-	if (!isChoice(kind)) delete v.daftar_kode;
-	else if (!v.daftar_kode) {
-		const kode = newCode(`pilihan ${v.kode}`, m.daftar_kode.map((l) => l.kode), 'pilihan');
-		m.daftar_kode.push({ kode, pilihan: [{ kode: 1, label: { [m.bahasa]: 'Ya' } }, { kode: 2, label: { [m.bahasa]: 'Tidak' } }] });
-		v.daftar_kode = kode;
+export function setKind(m: FullModel, v: FullVariable, kind: Kind) {
+	v.data_type = kind;
+	delete v.to_roster;
+	delete v.filter;
+	delete v.exclude_self;
+	if (!isNumber(kind)) delete v.unit;
+	if (!isChoice(kind)) delete v.code_list;
+	else if (!v.code_list) {
+		const code = newCode(`pilihan ${v.code}`, m.code_lists.map((l) => l.code), 'pilihan');
+		m.code_lists.push({ code, options: [{ code: 1, label: { [m.language]: 'Ya' } }, { code: 2, label: { [m.language]: 'Tidak' } }] });
+		v.code_list = code;
 	}
 	dropLists(m);
 }
 
-function dropLists(m: ModelLengkap) {
-	m.daftar_kode = m.daftar_kode.filter((l) => m.variabel.some((v) => v.daftar_kode === l.kode));
+function dropLists(m: FullModel) {
+	m.code_lists = m.code_lists.filter((l) => m.variables.some((v) => v.code_list === l.code));
 }
 
-/** Bagian ganjil berada di dalam tanda kutip, jadi bukan nama variabel. */
+/** Odd parts are inside quotes, so they are not variable names. */
 const mentions = (formula: string | undefined, code: string) =>
 	!!formula?.split('"').some((part, i) => i % 2 === 0 && new RegExp(`\\b${code}\\b`).test(part));
 
-/** Aturan dan syarat tampil yang memakai satu variabel. */
-export function dependents(m: ModelLengkap, code: string) {
+/** Rules and visibility conditions that use a variable. */
+export function dependents(m: FullModel, code: string) {
 	return {
-		rules: m.rule.filter((r) => r.pada === code || mentions(r.bila, code)),
-		questions: m.blok.flatMap((b) => b.pertanyaan).filter((q) => q.variabel !== code && mentions(q.tampil_bila, code))
+		rules: m.rules.filter((r) => r.anchor === code || mentions(r.condition, code)),
+		questions: m.blocks.flatMap((b) => b.questions).filter((q) => q.variable !== code && mentions(q.visible_if, code))
 	};
 }
 
-/** Aturan yang memakai pertanyaan ini ikut dihapus, dan syarat tampil yang memakainya dikosongkan. */
-export function removeQuestion(m: ModelLengkap, block: BlokLengkap, index: number) {
-	const [q] = block.pertanyaan.splice(index, 1);
-	if (!q || m.blok.some((b) => b.pertanyaan.some((x) => x.variabel === q.variabel))) return;
-	const { rules, questions } = dependents(m, q.variabel);
-	m.rule = m.rule.filter((r) => !rules.includes(r));
-	for (const other of questions) delete other.tampil_bila;
-	m.variabel = m.variabel.filter((v) => v.kode !== q.variabel);
+/** Rules that use this question are removed too, and visibility conditions that use it are cleared. */
+export function removeQuestion(m: FullModel, block: FullBlock, index: number) {
+	const [q] = block.questions.splice(index, 1);
+	if (!q || m.blocks.some((b) => b.questions.some((x) => x.variable === q.variable))) return;
+	const { rules, questions } = dependents(m, q.variable);
+	m.rules = m.rules.filter((r) => !rules.includes(r));
+	for (const other of questions) delete other.visible_if;
+	m.variables = m.variables.filter((v) => v.code !== q.variable);
 	dropLists(m);
 }
 
-export function removeBlock(m: ModelLengkap, index: number) {
-	const block = m.blok[index];
+export function removeBlock(m: FullModel, index: number) {
+	const block = m.blocks[index];
 	if (!block) return;
-	while (block.pertanyaan.length) removeQuestion(m, block, 0);
-	m.blok.splice(index, 1);
-	m.roster = m.roster.filter((r) => m.variabel.some((v) => v.roster === r.kode));
+	while (block.questions.length) removeQuestion(m, block, 0);
+	m.blocks.splice(index, 1);
+	m.roster = m.roster.filter((r) => m.variables.some((v) => v.roster === r.code));
 }
 
-/** Blok biasa, daftar baru dengan barisnya sendiri, atau pertanyaan untuk setiap baris daftar yang ada. */
-export function addBlock(m: ModelLengkap, title: string, kind: 'sekali' | 'daftar' | 'tiap', roster: string) {
-	const text = (t: string) => ({ [m.bahasa]: t });
-	const kode = newCode(title, m.blok.map((b) => b.kode), 'bagian');
-	const block: BlokLengkap = { id: `b_${kode}`, kode, judul: text(title), pertanyaan: [] };
+/** A plain block, a new list with its own rows, or questions for every row of an existing list. */
+export function addBlock(m: FullModel, title: string, kind: 'sekali' | 'daftar' | 'tiap', roster: string) {
+	const text = (t: string) => ({ [m.language]: t });
+	const code = newCode(title, m.blocks.map((b) => b.code), 'bagian');
+	const block: FullBlock = { id: `b_${code}`, code, title: text(title), questions: [] };
 	if (kind === 'daftar') {
 		const list = newCode(roster, takenCodes(m), 'daftar');
 		const name = newCode('nama', [...takenCodes(m), list], 'nama');
-		m.roster.push({ id: `r_${list}`, kode: list, label: text(roster), label_baris: name });
-		insertVariable(m, { id: `v_${name}`, kode: name, label: text('Nama'), tipe: 'teks', kerahasiaan: 'rahasia', roster: list });
+		m.roster.push({ id: `r_${list}`, code: list, label: text(roster), row_label: name });
+		insertVariable(m, { id: `v_${name}`, code: name, label: text('Nama'), data_type: 'teks', confidentiality: 'rahasia', roster: list });
 		block.roster = list;
-		block.cara = 'daftar_baris';
-		block.pertanyaan.push({ variabel: name, teks: { wawancara: text('Siapa nama {urutan}?'.replace('{urutan}', `${roster.toLowerCase()} ke-{urutan}`)) }, wajib: true });
+		block.block_mode = 'daftar_baris';
+		block.questions.push({ variable: name, text: { interview: text('Siapa nama {urutan}?'.replace('{urutan}', `${roster.toLowerCase()} ke-{urutan}`)) }, required: true });
 	} else if (kind === 'tiap') {
 		block.roster = roster;
-		block.cara = 'tiap_baris';
+		block.block_mode = 'tiap_baris';
 	}
-	m.blok.push(block);
+	m.blocks.push(block);
 }
 
-/** Mengganti kode variabel di semua tempat. Id-nya tetap, supaya data lama tetap tersambung. */
-export function renameVariable(m: ModelLengkap, from: string, to: string) {
+/** Renames a variable everywhere. Its ID stays the same, so existing data stays connected. */
+export function renameVariable(m: FullModel, from: string, to: string) {
 	const word = new RegExp(`\\b${from}\\b`, 'g');
-	// Bagian ganjil berada di dalam tanda kutip, jadi bukan nama variabel.
+	// Odd parts are inside quotes, so they are not variable names.
 	const formula = (text: string) =>
 		text
 			.split('"')
@@ -134,82 +133,99 @@ export function renameVariable(m: ModelLengkap, from: string, to: string) {
 		for (const key in text) text[key] = (text[key] ?? '').replace(new RegExp(`\\{([^}]*)\\}`, 'g'), (all) => all.replace(word, to));
 	};
 	const same = (code: string) => (code === from ? to : code);
-	for (const v of m.variabel) {
-		v.kode = same(v.kode);
-		if (v.rumus) v.rumus = formula(v.rumus);
-		if (v.saring) v.saring = formula(v.saring);
+	for (const v of m.variables) {
+		v.code = same(v.code);
+		if (v.formula) v.formula = formula(v.formula);
+		if (v.filter) v.filter = formula(v.filter);
 	}
-	for (const r of m.roster) r.label_baris = same(r.label_baris);
-	for (const q of m.blok.flatMap((b) => b.pertanyaan)) {
-		q.variabel = same(q.variabel);
-		if (q.tampil_bila) q.tampil_bila = formula(q.tampil_bila);
-		inText(q.teks.wawancara);
-		if (q.teks.mandiri) inText(q.teks.mandiri);
+	for (const r of m.roster) r.row_label = same(r.row_label);
+	for (const q of m.blocks.flatMap((b) => b.questions)) {
+		q.variable = same(q.variable);
+		if (q.visible_if) q.visible_if = formula(q.visible_if);
+		inText(q.text.interview);
+		if (q.text.self_completion) inText(q.text.self_completion);
 	}
-	for (const r of m.rule) {
-		r.pada = same(r.pada);
-		r.bila = formula(r.bila);
-		inText(r.pesan);
+	for (const r of m.rules) {
+		r.anchor = same(r.anchor);
+		r.condition = formula(r.condition);
+		inText(r.message);
 	}
-	for (const u of m.uji) {
-		for (const isi of u.isi) for (const pair of isi.nilai) pair[0] = same(pair[0]);
-		for (const h of u.harap) {
-			if ('pertanyaan' in h) h.pertanyaan.variabel = same(h.pertanyaan.variabel);
-			if ('nilai' in h) h.nilai.variabel = same(h.nilai.variabel);
+	for (const u of m.scenarios) {
+		for (const fills of u.fills) for (const pair of fills.values) pair[0] = same(pair[0]);
+		for (const h of u.expect) {
+			if ('question' in h) h.question.variable = same(h.question.variable);
+			if ('value' in h) h.value.variable = same(h.value.variable);
 		}
 	}
 }
 
-/** Membuang rujukan skenario uji ke pertanyaan, daftar, atau aturan yang sudah tidak ada. */
-export function tidyScenarios(m: ModelLengkap) {
-	const variable = (code: string) => m.variabel.some((v) => v.kode === code);
-	const row = (baris?: BarisUji) => !baris || m.roster.some((r) => r.kode === baris.roster);
-	for (const u of m.uji) {
-		u.isi = u.isi.filter((isi) => row(isi.baris));
-		for (const isi of u.isi) isi.nilai = isi.nilai.filter(([code]) => variable(code));
-		u.isi = u.isi.filter((isi) => isi.baris || isi.nilai.length);
-		u.harap = u.harap.filter((h) => {
-			if (!row(h.baris)) return false;
-			if ('rule' in h) return m.rule.some((r) => r.kode === h.rule.kode);
-			return variable('nilai' in h ? h.nilai.variabel : h.pertanyaan.variabel);
-		});
-	}
-	m.uji = m.uji.filter((u) => u.harap.length);
+/** Rules whose message appears in this block. Rules without a block are shown in the last one. */
+export function blockRules(m: FullModel, index: number) {
+	const blockOf = (code: string) => m.blocks.findIndex((b) => b.questions.some((q) => q.variable === code));
+	return m.rules.filter((r) => {
+		const found = blockOf(r.anchor);
+		return (found < 0 ? m.blocks.length - 1 : found) === index;
+	});
 }
 
-/** Skenario uji dari isian pratinjau: jawabannya, dan aturan mana yang muncul. */
-export function scenario(m: ModelLengkap, name: string, isian: Isian, view: Tampilan): Uji {
-	const byId = new Map(m.variabel.map((v) => [v.id, v]));
-	const position = (key: string): BarisUji | undefined => {
+/** Initial condition of a new rule, depending on the data type. */
+export function defaultCondition(m: FullModel, v: FullVariable): string {
+	if (isNumber(v.data_type)) return `${v.code} < 0`;
+	const first = m.code_lists.find((l) => l.code === v.code_list)?.options[0]?.code;
+	if (v.data_type === 'pilihan' && first !== undefined) return `${v.code} = ${first}`;
+	return `bukan terisi(${v.code})`;
+}
+
+/** Drops scenario references to questions, lists, or rules that no longer exist. */
+export function tidyScenarios(m: FullModel) {
+	const variable = (code: string) => m.variables.some((v) => v.code === code);
+	const exists = (at?: ScenarioRow) => !at || m.roster.some((r) => r.code === at.roster);
+	for (const u of m.scenarios) {
+		u.fills = u.fills.filter((fills) => exists(fills.row));
+		for (const fills of u.fills) fills.values = fills.values.filter(([code]) => variable(code));
+		u.fills = u.fills.filter((fills) => fills.row || fills.values.length);
+		u.expect = u.expect.filter((h) => {
+			if (!exists(h.row)) return false;
+			if ('rule' in h) return m.rules.some((r) => r.code === h.rule.code);
+			return variable('value' in h ? h.value.variable : h.question.variable);
+		});
+	}
+	m.scenarios = m.scenarios.filter((u) => u.expect.length);
+}
+
+/** A test scenario from the preview: its answers, and which rules were triggered. */
+export function scenario(m: FullModel, name: string, answers: Answers, view: View): Scenario {
+	const byId = new Map(m.variables.map((v) => [v.id, v]));
+	const position = (key: string): ScenarioRow | undefined => {
 		for (const r of m.roster) {
-			const urutan = isian.baris[r.id]?.findIndex((x) => x.kunci === key) ?? -1;
-			if (urutan >= 0) return { roster: r.kode, urutan };
+			const index = answers.rows[r.id]?.findIndex((x) => x.key === key) ?? -1;
+			if (index >= 0) return { roster: r.code, index };
 		}
 	};
-	const values = (nilai: Isian['nilai']) =>
-		Object.entries(nilai).flatMap(([id, answer]): [string, NilaiUji][] => {
+	const valuesOf = (values: Answers['values']) =>
+		Object.entries(values).flatMap(([id, answer]): [string, ScenarioValue][] => {
 			const v = byId.get(id);
 			if (!v) return [];
-			if ('status' in answer) return [[v.kode, { status: answer.status }]];
-			const isi = answer.isi;
-			if (typeof isi === 'number') return [[v.kode, { angka: isi }]];
-			if (Array.isArray(isi)) return [[v.kode, { ganda: isi }]];
-			if (typeof isi !== 'string') return [];
-			if (v.tipe !== 'rujukan') return [[v.kode, { teks: isi }]];
-			const baris = position(isi);
-			return baris ? [[v.kode, { baris }]] : [];
+			if ('status' in answer) return [[v.code, { status: answer.status }]];
+			const value = answer.value;
+			if (typeof value === 'number') return [[v.code, { number: value }]];
+			if (Array.isArray(value)) return [[v.code, { multi: value }]];
+			if (typeof value !== 'string') return [];
+			if (v.data_type !== 'rujukan') return [[v.code, { text: value }]];
+			const row = position(value);
+			return row ? [[v.code, { row }]] : [];
 		});
-	const fired = view.pesan.map((p) => ({ kode: p.rule, baris: p.baris ? position(p.baris) : undefined }));
-	const quiet = m.rule.filter((r) => r.waktu !== 'server' && !fired.some((f) => f.kode === r.kode));
+	const fired = view.messages.map((p) => ({ code: p.rule, row: p.row ? position(p.row) : undefined }));
+	const quiet = m.rules.filter((r) => r.when !== 'server' && !fired.some((f) => f.code === r.code));
 	return {
-		nama: name,
-		isi: [
-			...(Object.keys(isian.nilai).length ? [{ nilai: values(isian.nilai) }] : []),
-			...m.roster.flatMap((r) => (isian.baris[r.id] ?? []).map((row, urutan) => ({ baris: { roster: r.kode, urutan }, nilai: values(row.nilai) })))
+		name,
+		fills: [
+			...(Object.keys(answers.values).length ? [{ values: valuesOf(answers.values) }] : []),
+			...m.roster.flatMap((r) => (answers.rows[r.id] ?? []).map((row, index) => ({ row: { roster: r.code, index }, values: valuesOf(row.values) })))
 		],
-		harap: [
-			...fired.map((f) => ({ rule: { kode: f.kode, muncul: true }, ...(f.baris && { baris: f.baris }) })),
-			...quiet.map((r) => ({ rule: { kode: r.kode, muncul: false } }))
+		expect: [
+			...fired.map((f) => ({ rule: { code: f.code, triggered: true }, ...(f.row && { row: f.row }) })),
+			...quiet.map((r) => ({ rule: { code: r.code, triggered: false } }))
 		]
 	};
 }

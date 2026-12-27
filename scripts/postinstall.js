@@ -1,13 +1,13 @@
-// npm memilih paket biner opsional (Rolldown/Vite) berdasarkan versi Node milik sistem.
-// Bila Node sistem terlalu lama, biner itu dilewati tanpa peringatan. Skrip ini berjalan dengan
-// Node lokal proyek (paket npm "node"), lalu memasang ulang yang terlewat.
+// npm picks optional binary packages (Rolldown/Vite) by the system's Node version. When that Node
+// is too old, the binaries are skipped without a warning. This script runs with the project's local
+// Node (the npm package "node"), then reinstalls whatever was skipped.
 import { spawnSync } from 'node:child_process';
 
 try {
 	await import('rolldown');
 } catch {
 	if (!process.env.npm_execpath) process.exit(0);
-	console.log('[agora] melengkapi biner yang terlewat...');
+	console.log('[agora] installing the binaries that were skipped...');
 	const r = spawnSync(process.execPath, [process.env.npm_execpath, 'install', '--ignore-scripts', '--no-audit', '--no-fund'], { stdio: 'inherit' });
 	process.exit(r.status ?? 1);
 }

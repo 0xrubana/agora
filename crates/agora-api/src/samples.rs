@@ -1,4 +1,4 @@
-//! `/v1/campaigns/{id}/frames`, `/samples`: kerangka beku, penarikan sampel, penggantian.
+//! `/v1/campaigns/{id}/frames`, `/samples`: frozen frames, sample draws, replacements.
 
 use agora_iam::Role;
 use agora_listing::Frame;
@@ -15,7 +15,7 @@ use uuid::Uuid;
 
 use crate::{AppState, auth::Member, error::ApiError};
 
-const METHOD: [Role; 2] = [Role::Metodolog, Role::ManajerKegiatan];
+const METHOD: [Role; 2] = [Role::Methodologist, Role::CampaignManager];
 
 pub fn router() -> OpenApiRouter<AppState> {
     OpenApiRouter::new()
@@ -84,8 +84,8 @@ async fn draw(
     Path(id): Path<Uuid>,
     Json(body): Json<DrawRequest>,
 ) -> Result<Json<Draw>, ApiError> {
-    let actor = member.need(&[Role::Metodolog])?;
-    member.reach(&state, id, &[Role::Metodolog]).await?;
+    let actor = member.need(&[Role::Methodologist])?;
+    member.reach(&state, id, &[Role::Methodologist]).await?;
     Ok(Json(agora_sample::draw(&state.cx, actor, id, body).await?))
 }
 
@@ -112,7 +112,7 @@ async fn current(
     Ok(Json(StageSample { draw_id }))
 }
 
-/// Menjadikan hasil penarikan sebagai sasaran satu tahap pendataan.
+/// Makes the result of a draw the target of one enumeration stage.
 #[utoipa::path(put, path = "/v1/stages/{id}/sample", operation_id = "set_stage_sample",
     params(("id" = Uuid, Path)), request_body = ChooseSample, responses((status = 204)))]
 async fn choose(
@@ -126,7 +126,7 @@ async fn choose(
     Ok(StatusCode::NO_CONTENT)
 }
 
-const DECIDERS: [Role; 2] = [Role::Pengawas, Role::ManajerKegiatan];
+const DECIDERS: [Role; 2] = [Role::Supervisor, Role::CampaignManager];
 
 #[utoipa::path(get, path = "/v1/campaigns/{id}/replacements", operation_id = "list_replacements",
     params(("id" = Uuid, Path)), responses((status = 200, body = Vec<Replacement>)))]
@@ -151,10 +151,10 @@ async fn decide(
 ) -> Result<StatusCode, ApiError> {
     let actor = member.need(&DECIDERS)?;
     let reach = member.reach(&state, id, &DECIDERS).await?;
-    // Daftar ini sudah disaring menurut kegiatan dan wilayah.
+    // This list is already filtered by campaign and region.
     let waiting = agora_sample::replacements(&state.cx, id, &reach).await?;
     if !waiting.iter().any(|r| r.id == replacement) {
-        return Err(agora_iam::Error::NotFound("Permintaan penggantian").into());
+        return Err(agora_iam::Error::NotFound("The replacement request").into());
     }
     agora_sample::decide_replacement(&state.cx, actor, replacement, body.approve).await?;
     Ok(StatusCode::NO_CONTENT)

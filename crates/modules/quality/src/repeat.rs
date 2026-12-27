@@ -1,8 +1,8 @@
-//! Wawancara ulang dan pola isian per petugas.
+//! Re-interviews and answer patterns per worker.
 
 use std::collections::{BTreeMap, HashMap};
 
-use agora_form::{Sel, Tipe};
+use agora_form::{CellValue, DataType};
 use agora_iam::common::{Result, conflict, internal};
 use agora_iam::{Actor, Cx, random_digits};
 use agora_response::{Document, Status};
@@ -14,7 +14,7 @@ use uuid::Uuid;
 
 use crate::{FlagKind, flag, unknown_share};
 
-/// Pola baru dibandingkan bila dokumennya cukup.
+/// Patterns are only compared when there are enough documents.
 const MIN_DOCUMENTS: usize = 5;
 const MIN_WORKERS: usize = 3;
 
@@ -24,7 +24,7 @@ pub struct Reinterview {
     pub repeat_id: Uuid,
     pub compared: Option<i32>,
     pub matched: Option<i32>,
-    /// ID variabel yang berbeda.
+    /// IDs of the variables that differ.
     pub differences: Option<Vec<String>>,
     #[serde(with = "time::serde::rfc3339")]
     pub created_at: OffsetDateTime,
@@ -34,13 +34,13 @@ pub struct Reinterview {
 pub struct Pattern {
     pub user_id: Uuid,
     pub documents: i32,
-    /// Rata-rata bagian jawaban tersering; satu berarti semua responden menjawab sama.
+    /// Average share of the most frequent answer; one means every respondent answered the same.
     pub uniformity: f64,
     pub unknown_share: f64,
     pub unusual: bool,
 }
 
-/// Memilih acak `per_worker` dokumen dari setiap petugas, lalu memberikannya ke `to`.
+/// Randomly picks `per_worker` documents of every worker, then gives them to `to`.
 pub async fn sample_repeats(
     cx: &Cx,
     actor: Actor,
@@ -87,7 +87,7 @@ pub async fn sample_repeats(
         }
     }
     if created == 0 {
-        return conflict("Tidak ada dokumen petugas lain yang bisa dipilih untuk wawancara ulang.");
+        return conflict("There are no documents of other workers to choose for a re-interview.");
     }
     Ok(created)
 }
@@ -103,8 +103,8 @@ pub async fn reinterviews(cx: &Cx, stage: Uuid) -> Result<Vec<Reinterview>> {
     .await?)
 }
 
-/// Membandingkan wawancara ulang dengan isian pertamanya. Baris roster dipasangkan menurut
-/// urutannya, dan jawaban teks tidak dibandingkan karena ejaannya wajar berbeda.
+/// Compares a re-interview with the first response. Roster rows are paired by order, and text
+/// answers are not compared because spelling naturally varies.
 pub async fn compare(cx: &Cx, repeat: &Document) -> Result<()> {
     let origin = sqlx::query_scalar!(
         "SELECT origin_id FROM quality.reinterview WHERE repeat_id = $1",
@@ -115,23 +115,23 @@ pub async fn compare(cx: &Cx, repeat: &Document) -> Result<()> {
     let Some(origin) = origin else { return Ok(()) };
     let origin = agora_response::get(cx, origin).await?;
     let form = agora_questionnaire::compiled(&cx.db, repeat.form_id, repeat.form_version).await?;
-    let cells = async |doc: &Document| -> Result<Vec<Vec<Sel>>> {
-        let isian = agora_response::answers(cx, doc).await?.isian;
-        Ok(agora_form::sel(&form.form, &isian))
+    let cells = async |doc: &Document| -> Result<Vec<Vec<CellValue>>> {
+        let answers = agora_response::answers(cx, doc).await?.answers;
+        Ok(agora_form::cells(&form.form, &answers))
     };
     let (first, second) = (cells(&origin).await?, cells(repeat).await?);
     let (mut compared, mut matched) = (0, 0);
     let mut differences = vec![];
-    for (index, variable) in form.form.model.variabel.iter().enumerate() {
+    for (index, variable) in form.form.model.variables.iter().enumerate() {
         let comparable = matches!(
-            variable.tipe,
-            Tipe::Pilihan { .. }
-                | Tipe::PilihanGanda { .. }
-                | Tipe::Bulat
-                | Tipe::Desimal
-                | Tipe::Tanggal
+            variable.data_type,
+            DataType::Choice { .. }
+                | DataType::MultipleChoice { .. }
+                | DataType::Integer
+                | DataType::Decimal
+                | DataType::Date
         );
-        if !comparable || variable.rumus.is_some() {
+        if !comparable || variable.formula.is_some() {
             continue;
         }
         let rows = first[index].len().max(second[index].len());
@@ -161,7 +161,7 @@ pub async fn compare(cx: &Cx, repeat: &Document) -> Result<()> {
             "{} dari {compared} jawaban berbeda saat wawancara ulang",
             compared - matched
         );
-        flag(cx, &origin, FlagKind::UlangBerbeda, &detail).await?;
+        flag(cx, &origin, FlagKind::RepeatDiffers, &detail).await?;
     }
     Ok(())
 }
@@ -176,22 +176,22 @@ pub async fn patterns(cx: &Cx, stage: Uuid) -> Result<Vec<Pattern>> {
     .await?)
 }
 
-/// Menghitung ulang pola isian semua petugas di satu tahap.
+/// Recalculates the answer patterns of every worker in one stage.
 pub async fn update_patterns(cx: &Cx, stage: Uuid) -> Result<()> {
     struct Tally {
         documents: usize,
         unknown: f64,
-        /// Per variabel pilihan: jumlah per kode.
+        /// Per choice variable: count per code.
         answers: HashMap<usize, HashMap<i64, usize>>,
     }
     let mut tallies: BTreeMap<Uuid, Tally> = BTreeMap::new();
     for doc in agora_response::submitted(cx, stage).await? {
-        let Some(holder) = doc.holder.filter(|_| doc.status != Status::Dikembalikan) else {
+        let Some(holder) = doc.holder.filter(|_| doc.status != Status::Returned) else {
             continue;
         };
         let form = agora_questionnaire::compiled(&cx.db, doc.form_id, doc.form_version).await?;
-        let isian = agora_response::answers(cx, &doc).await?.isian;
-        let cells = agora_form::sel(&form.form, &isian);
+        let answers = agora_response::answers(cx, &doc).await?.answers;
+        let cells = agora_form::cells(&form.form, &answers);
         let tally = tallies.entry(holder).or_insert_with(|| Tally {
             documents: 0,
             unknown: 0.0,
@@ -199,9 +199,10 @@ pub async fn update_patterns(cx: &Cx, stage: Uuid) -> Result<()> {
         });
         tally.documents += 1;
         tally.unknown += unknown_share(&cells).1;
-        for (index, variable) in form.form.model.variabel.iter().enumerate() {
-            let choice = matches!(variable.tipe, Tipe::Pilihan { .. }) && variable.roster.is_none();
-            if let (true, Some(Sel::Angka(code))) = (choice, cells[index].first()) {
+        for (index, variable) in form.form.model.variables.iter().enumerate() {
+            let choice =
+                matches!(variable.data_type, DataType::Choice { .. }) && variable.roster.is_none();
+            if let (true, Some(CellValue::Number(code))) = (choice, cells[index].first()) {
                 let counts = tally.answers.entry(index).or_default();
                 *counts.entry(*code as i64).or_default() += 1;
             }
@@ -251,8 +252,8 @@ pub async fn update_patterns(cx: &Cx, stage: Uuid) -> Result<()> {
     Ok(tx.commit().await?)
 }
 
-/// Setiap petugas dibandingkan dengan rekannya, tanpa dirinya sendiri, supaya satu petugas
-/// yang menyimpang tidak menutupi penyimpangannya.
+/// Each worker is compared with their peers, excluding themselves, so a single deviating worker
+/// cannot mask their own deviation.
 fn mark_unusual(patterns: &mut [Pattern]) {
     if patterns.len() < MIN_WORKERS {
         return;
@@ -280,7 +281,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn hanya_yang_menyimpang_ditandai() {
+    fn only_deviations_are_flagged() {
         let worker = |uniformity: f64, unknown_share: f64| Pattern {
             user_id: Uuid::now_v7(),
             documents: 10,

@@ -1,6 +1,6 @@
-//! M15 Ekspor: CSV, Parquet, Stata, SPSS, kamus data, anonimisasi.
+//! M15 Export: CSV, Parquet, Stata, SPSS, data dictionary, anonymisation.
 //!
-//! Modul lain hanya boleh memanggil antarmuka publik crate ini, bukan tabelnya.
+//! Other modules may only call this crate's public interface, never its tables.
 
 mod build;
 mod parquet;
@@ -23,28 +23,28 @@ text_enum!(Format {
     Spss = "spss",
 });
 text_enum!(#[derive(PartialOrd)] Level {
-    /// Hanya variabel umum, dengan wilayah sampai kabupaten.
-    Umum = "umum",
-    Terbatas = "terbatas",
-    Rahasia = "rahasia",
+    /// Public variables only, with regions down to the regency.
+    Public = "umum",
+    Restricted = "terbatas",
+    Confidential = "rahasia",
 });
 text_enum!(JobStatus {
-    MenungguIzin = "menunggu_izin",
-    Ditolak = "ditolak",
-    Antre = "antre",
-    Diproses = "diproses",
-    Selesai = "selesai",
-    Gagal = "gagal",
+    AwaitingApproval = "menunggu_izin",
+    Rejected = "ditolak",
+    Queued = "antre",
+    Processing = "diproses",
+    Done = "selesai",
+    Failed = "gagal",
 });
 
 #[derive(Debug, Deserialize, ToSchema)]
 pub struct ExportRequest {
     pub format: Format,
     pub level: Level,
-    /// Kode variabel yang bila digabung bisa mengenali orang, misalnya umur dan pekerjaan.
+    /// Codes of variables that could identify a person when combined, such as age and occupation.
     #[serde(default)]
     pub quasi: Vec<String>,
-    /// Wajib untuk data terbatas dan rahasia.
+    /// Required for restricted and confidential data.
     #[serde(default)]
     pub purpose: String,
 }
@@ -62,14 +62,14 @@ pub struct Job {
     #[serde(with = "time::serde::rfc3339")]
     pub requested_at: OffsetDateTime,
     pub documents: Option<i32>,
-    /// Dokumen yang sebagian nilainya dikosongkan karena terlalu mudah dikenali.
+    /// Documents with some values blanked because they were too easy to recognise.
     pub suppressed: Option<i32>,
     pub error: String,
-    /// Berkasnya masih tersimpan.
+    /// The file is still stored.
     pub ready: bool,
 }
 
-/// `approved` berarti pemintanya sendiri berhak memberi izin.
+/// `approved` means the requester is entitled to grant approval themselves.
 pub async fn request(
     cx: &Cx,
     actor: Actor,
@@ -77,10 +77,10 @@ pub async fn request(
     request: ExportRequest,
     approved: bool,
 ) -> Result<Uuid> {
-    let purpose = paragraph(&request.purpose, "Keperluan", 1000)?;
-    if request.level != Level::Umum && purpose.is_empty() {
+    let purpose = paragraph(&request.purpose, "Purpose", 1000)?;
+    if request.level != Level::Public && purpose.is_empty() {
         return Err(Error::Invalid(
-            "Tulis keperluan untuk data terbatas atau rahasia.".into(),
+            "State the purpose for restricted or confidential data.".into(),
         ));
     }
     let (form, version) = stage.form()?;
@@ -89,19 +89,19 @@ pub async fn request(
         let found = form
             .form
             .model
-            .variabel
+            .variables
             .iter()
-            .any(|v| v.kode == *code && v.roster.is_none());
+            .any(|v| v.code == *code && v.roster.is_none());
         if !found {
             return Err(Error::Invalid(format!(
-                "Variabel {code} tidak ada di luar daftar anggota."
+                "Variable {code} does not exist outside the member rosters."
             )));
         }
     }
-    let status = if request.level == Level::Umum || approved {
-        JobStatus::Antre
+    let status = if request.level == Level::Public || approved {
+        JobStatus::Queued
     } else {
-        JobStatus::MenungguIzin
+        JobStatus::AwaitingApproval
     };
     let id = Uuid::now_v7();
     sqlx::query!(
@@ -147,16 +147,16 @@ pub async fn decide(cx: &Cx, actor: Actor, campaign: Uuid, id: Uuid, approve: bo
     .execute(&cx.db)
     .await?;
     if done.rows_affected() == 0 {
-        return conflict("Permintaan ini sudah diputuskan, atau Anda sendiri yang mengajukannya.");
+        return conflict("This request has already been decided, or you submitted it yourself.");
     }
     Ok(())
 }
 
-/// (nama berkas, isi zip)
+/// (file name, zip contents)
 pub async fn download(cx: &Cx, campaign: Uuid, id: Uuid) -> Result<(Job, Vec<u8>)> {
     let mut all = jobs(cx, campaign).await?;
     all.retain(|j| j.id == id && j.ready);
-    let job = all.pop().ok_or(Error::NotFound("Berkas ekspor"))?;
+    let job = all.pop().ok_or(Error::NotFound("The export file"))?;
     let sealed = sqlx::query_scalar!(
         r#"SELECT content AS "c!" FROM export.job WHERE id = $1"#,
         id
@@ -167,12 +167,12 @@ pub async fn download(cx: &Cx, campaign: Uuid, id: Uuid) -> Result<(Job, Vec<u8>
     Ok((job, bytes))
 }
 
-/// Mengerjakan satu permintaan dari antrean. `false` bila antreannya kosong.
+/// Processes one request from the queue. `false` when the queue is empty.
 pub async fn work(cx: &Cx) -> Result<bool> {
     sqlx::query!("UPDATE export.job SET content = NULL WHERE content IS NOT NULL AND finished_at < now() - interval '7 days'")
         .execute(&cx.db)
         .await?;
-    // Pekerjaan yang workernya mati diambil lagi setelah 15 menit.
+    // Jobs whose worker died are picked up again after 15 minutes.
     let job = sqlx::query!(
         "UPDATE export.job SET status = 'diproses', started_at = now()
          WHERE id = (SELECT id FROM export.job
@@ -206,11 +206,11 @@ pub async fn work(cx: &Cx) -> Result<bool> {
             .await?;
         }
         Err(e) => {
-            // Rincian internal hanya untuk log.
+            // Internal details are for the log only.
             let shown = match &e {
                 Error::Database(_) | Error::Internal(_) => {
                     eprintln!("agora-export: {e}");
-                    "Terjadi kesalahan di server.".to_owned()
+                    "Something went wrong on the server.".to_owned()
                 }
                 other => other.to_string(),
             };

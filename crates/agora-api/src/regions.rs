@@ -1,4 +1,4 @@
-//! `/v1/regions` dan `/v1/references`: master wilayah dan klasifikasi.
+//! `/v1/regions` and `/v1/references`: region master data and classifications.
 
 use agora_iam::Role;
 use agora_region::{
@@ -21,7 +21,7 @@ use crate::{
     error::ApiError,
 };
 
-const EDITORS: [Role; 2] = [Role::AdminSistem, Role::PerancangKuesioner];
+const EDITORS: [Role; 2] = [Role::SystemAdmin, Role::QuestionnaireDesigner];
 
 pub fn router() -> OpenApiRouter<AppState> {
     OpenApiRouter::new()
@@ -36,7 +36,7 @@ pub fn router() -> OpenApiRouter<AppState> {
 
 #[derive(Deserialize, IntoParams)]
 pub struct RegionQuery {
-    /// Kode wilayah yang dibuka; kosong untuk tingkat teratas.
+    /// Code of the opened region; empty for the top level.
     #[serde(default)]
     parent: String,
     #[serde(default)]
@@ -45,13 +45,13 @@ pub struct RegionQuery {
 
 #[derive(Deserialize, ToSchema)]
 pub struct ImportAreas {
-    /// FeatureCollection dengan `properties.kode`.
+    /// FeatureCollection with `properties.kode`.
     geojson: String,
 }
 
 #[derive(Deserialize, ToSchema)]
 pub struct CloseRegion {
-    /// Hari pertama wilayah ini tidak berlaku lagi.
+    /// First day on which this region is no longer valid.
     #[schema(value_type = String, format = Date)]
     valid_to: Date,
 }
@@ -59,7 +59,7 @@ pub struct CloseRegion {
 #[derive(Deserialize, ToSchema)]
 pub struct ImportReference {
     title: String,
-    /// Kolom: kode, label.
+    /// Columns: kode, label.
     csv: String,
 }
 

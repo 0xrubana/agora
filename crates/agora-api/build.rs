@@ -1,4 +1,4 @@
 fn main() {
-    // sqlx::migrate! membaca folder ini saat kompilasi.
+    // sqlx::migrate! reads this folder at compile time.
     println!("cargo:rerun-if-changed=../../migrations");
 }

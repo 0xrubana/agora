@@ -5,18 +5,18 @@
 		error?: string;
 		step?: string;
 		sent?: boolean;
-		person?: { kegiatan: string; verifikasi: 'tanpa' | 'email' | 'kode_wilayah' };
+		person?: { campaign: string; verification: 'tanpa' | 'email' | 'kode_wilayah' };
 		values?: { name: string; address: string; email: string; region_code: string };
 	};
 	let { form } = $props();
 	const s = $derived((form ?? {}) as State);
-	const byEmail = $derived(s.person?.verifikasi === 'email');
-	// Kode perlu diminta dulu sebelum isian bisa dimulai.
+	const byEmail = $derived(s.person?.verification === 'email');
+	// A code has to be requested before the form can be started.
 	const ready = $derived(!byEmail || s.sent);
 </script>
 
-<svelte:head><title>{s.person?.kegiatan ?? 'Isi kuesioner'}</title></svelte:head>
-<h1 class="text-3xl">{s.person?.kegiatan ?? 'Undangan mengisi kuesioner'}</h1>
+<svelte:head><title>{s.person?.campaign ?? 'Isi kuesioner'}</title></svelte:head>
+<h1 class="text-3xl">{s.person?.campaign ?? 'Undangan mengisi kuesioner'}</h1>
 {#if s.error}<p class="alert alert-danger mt-5" role="alert">{s.error}</p>{/if}
 
 {#if s.person}
@@ -27,7 +27,7 @@
 		<div class="absolute -left-[9999px]" aria-hidden="true"><label>Situs web<input name="website" tabindex="-1" autocomplete="off" /></label></div>
 		<Field label="Nama lengkap" name="name" required autocomplete="name" value={s.values?.name} />
 		<Field label="Alamat" name="address" required autocomplete="street-address" value={s.values?.address} />
-		{#if s.person.verifikasi === 'kode_wilayah'}<Field label="Kode wilayah" name="region_code" required autocomplete="off" value={s.values?.region_code} hint="Tertulis di dekat tautan ini, misalnya pada spanduk atau selebaran." />{/if}
+		{#if s.person.verification === 'kode_wilayah'}<Field label="Kode wilayah" name="region_code" required autocomplete="off" value={s.values?.region_code} hint="Tertulis di dekat tautan ini, misalnya pada spanduk atau selebaran." />{/if}
 		{#if byEmail}
 			<Field label="Email" name="email" type="email" required autocomplete="email" value={s.values?.email} hint={s.sent ? undefined : 'Kami mengirim kode ke alamat ini untuk memastikan Anda bisa menerimanya.'} />
 			{#if s.sent}

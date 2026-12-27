@@ -1,8 +1,8 @@
-import type { Isian, Nilai, Perubahan } from './types.ts';
+import type { Answers, Value, Change } from './types.ts';
 
-export type Peristiwa = { id: string; waktu: string; perubahan: Perubahan };
+export type AnswerEvent = { id: string; when: string; change: Change };
 
-/** crypto.randomUUID hanya ada di HTTPS, sedangkan uji di jaringan lokal sering memakai HTTP. */
+/** crypto.randomUUID only exists on HTTPS, while tests on a local network often use HTTP. */
 export function uuid(): string {
 	const b = crypto.getRandomValues(new Uint8Array(16));
 	b[6] = ((b[6] ?? 0) & 0x0f) | 0x40;
@@ -11,20 +11,20 @@ export function uuid(): string {
 	return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
 }
 
-/** Sama dengan `terapkan` di crates/agora-sync-proto. */
-export function applyChange(isian: Isian, change: Perubahan) {
-	const put = (nilai: Nilai, id: string, answer: Nilai[string] | null) => {
-		if (answer) nilai[id] = answer;
-		else delete nilai[id];
+/** Same as `apply` in crates/agora-sync-proto. */
+export function applyChange(answers: Answers, change: Change) {
+	const put = (values: Value, id: string, answer: Value[string] | null) => {
+		if (answer) values[id] = answer;
+		else delete values[id];
 	};
-	if (change.jenis === 'jawab') {
-		const target = change.roster ? isian.baris[change.roster]?.find((r) => r.kunci === change.baris)?.nilai : isian.nilai;
-		if (target) put(target, change.variabel, change.jawaban);
-	} else if (change.jenis === 'tambah_baris') {
-		isian.baris[change.roster] ??= [];
-		const rows = isian.baris[change.roster];
-		if (!rows?.some((r) => r.kunci === change.baris)) rows?.push({ kunci: change.baris, nilai: {} });
-	} else if (change.jenis === 'hapus_baris') {
-		isian.baris[change.roster] = (isian.baris[change.roster] ?? []).filter((r) => r.kunci !== change.baris);
-	} else isian.alasan[change.kunci] = change.teks;
+	if (change.kind === 'jawab') {
+		const target = change.roster ? answers.rows[change.roster]?.find((r) => r.key === change.row)?.values : answers.values;
+		if (target) put(target, change.variable, change.answer);
+	} else if (change.kind === 'tambah_baris') {
+		answers.rows[change.roster] ??= [];
+		const rows = answers.rows[change.roster];
+		if (!rows?.some((r) => r.key === change.row)) rows?.push({ key: change.row, values: {} });
+	} else if (change.kind === 'hapus_baris') {
+		answers.rows[change.roster] = (answers.rows[change.roster] ?? []).filter((r) => r.key !== change.row);
+	} else answers.reasons[change.key] = change.text;
 }

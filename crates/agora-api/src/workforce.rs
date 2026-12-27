@@ -1,4 +1,4 @@
-//! `/v1/workers`, `/v1/campaigns/{id}/staff`: petugas, tim, dan surat tugas.
+//! `/v1/workers`, `/v1/campaigns/{id}/staff`: workers, teams, and assignment letters.
 
 use agora_iam::{CreatedUser, Error, NewUser, Role, Scope};
 use agora_workforce::{Letter, Staff, StaffInput, StaffRole, Team, TeamInput, Worker, WorkerInput};
@@ -14,8 +14,8 @@ use uuid::Uuid;
 
 use crate::{AppState, auth::Member, cawi::Visitor, error::ApiError};
 
-const MANAGER: [Role; 1] = [Role::ManajerKegiatan];
-const READERS: [Role; 2] = [Role::ManajerKegiatan, Role::Pengawas];
+const MANAGER: [Role; 1] = [Role::CampaignManager];
+const READERS: [Role; 2] = [Role::CampaignManager, Role::Supervisor];
 
 pub fn router() -> OpenApiRouter<AppState> {
     OpenApiRouter::new()
@@ -51,9 +51,9 @@ pub struct Added {
 #[derive(Deserialize, ToSchema)]
 pub struct NewAccount {
     role: StaffRole,
-    /// Wajib untuk pengawas, supaya aksesnya terbatas pada satu kegiatan.
+    /// Required for supervisors, so their access is limited to one campaign.
     campaign_id: Option<Uuid>,
-    /// Awalan kode wilayah yang boleh dilihat pengawas; kosong berarti semua.
+    /// Region code prefixes the supervisor may view; empty means all.
     #[serde(default)]
     region_code: String,
 }
@@ -62,13 +62,13 @@ pub struct NewAccount {
 pub struct PrintedLetter {
     #[serde(flatten)]
     letter: Letter,
-    /// Menuju halaman pemeriksaan surat tugas.
+    /// Points to the assignment letter verification page.
     qr_svg: String,
 }
 
 #[derive(Deserialize, IntoParams)]
 pub struct LetterQuery {
-    /// Alamat dasar halaman responden.
+    /// Base address of the respondent pages.
     base_url: String,
 }
 
@@ -124,7 +124,7 @@ async fn import(
     Ok(Json(Added { added }))
 }
 
-/// Membuat akun masuk untuk petugas atau pengawas.
+/// Creates a sign-in account for a field worker or supervisor.
 #[utoipa::path(post, path = "/v1/workers/{id}/account", operation_id = "create_worker_account",
     params(("id" = Uuid, Path)), request_body = NewAccount, responses((status = 200, body = CreatedUser)))]
 async fn account(
@@ -136,24 +136,24 @@ async fn account(
     let actor = member.need(&MANAGER)?;
     let worker = agora_workforce::get_worker(&state.cx, actor.org_id, id).await?;
     if worker.user_id.is_some() {
-        return Err(Error::Conflict("Petugas ini sudah punya akun.".into()).into());
+        return Err(Error::Conflict("This worker already has an account.".into()).into());
     }
     if worker.email.is_empty() {
-        return Err(Error::Conflict("Isi alamat email petugas ini dulu.".into()).into());
+        return Err(Error::Conflict("Enter an email address for this worker first.".into()).into());
     }
     let mut scopes = vec![];
-    let mut roles = vec![Role::Petugas];
-    if body.role == StaffRole::Pengawas {
+    let mut roles = vec![Role::FieldWorker];
+    if body.role == StaffRole::Supervisor {
         let campaign = body
             .campaign_id
-            .ok_or(Error::Invalid("Pilih kegiatan yang diawasi.".into()))?;
+            .ok_or(Error::Invalid("Choose the campaign to supervise.".into()))?;
         let reach = member.reach(&state, campaign, &MANAGER).await?;
         if !agora_iam::covers(&reach, &body.region_code) {
-            return Err(Error::Invalid("Wilayah ini di luar jangkauan Anda.".into()).into());
+            return Err(Error::Invalid("This region is outside your scope.".into()).into());
         }
-        roles.push(Role::Pengawas);
+        roles.push(Role::Supervisor);
         scopes.push(Scope {
-            role: Role::Pengawas,
+            role: Role::Supervisor,
             campaign_id: Some(campaign),
             region_code: body.region_code,
         });
@@ -274,7 +274,7 @@ async fn letter(
     Ok(Json(PrintedLetter { letter, qr_svg }))
 }
 
-/// Untuk responden yang ingin memastikan petugas di depannya resmi.
+/// For respondents who want to make sure the worker in front of them is official.
 #[utoipa::path(get, path = "/cawi/v1/staff/{token}", operation_id = "cawi_check_letter",
     params(("token" = String, Path)), responses((status = 200, body = Letter)))]
 async fn check_letter(
@@ -291,5 +291,5 @@ async fn check_letter(
     )
     .await?;
     let found = agora_workforce::check_letter(&state.cx, &token).await?;
-    Ok(Json(found.ok_or(Error::NotFound("Surat tugas"))?))
+    Ok(Json(found.ok_or(Error::NotFound("The assignment letter"))?))
 }

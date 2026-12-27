@@ -1,6 +1,6 @@
-//! Tanggal sebagai nomor hari, tanpa mengakses jam sistem.
+//! Dates as day numbers, without reading the system clock.
 
-/// "2026-12-31" menjadi jumlah hari sejak 1970-01-01.
+/// Turns "2026-12-31" into the number of days since 1970-01-01.
 pub fn parse(text: &str) -> Option<i64> {
     let bytes = text.as_bytes();
     let digits = |range: std::ops::Range<usize>| -> Option<i64> {
@@ -23,7 +23,7 @@ pub fn parse(text: &str) -> Option<i64> {
     if !(1..=last).contains(&day) {
         return None;
     }
-    // Tahun dihitung mulai Maret supaya hari kabisat jatuh di akhir tahun.
+    // Years start in March so that the leap day falls at the end of the year.
     let year = if month <= 2 { year - 1 } else { year };
     let month = (month + 9) % 12;
     let days = year * 365 + year.div_euclid(4) - year.div_euclid(100) + year.div_euclid(400);

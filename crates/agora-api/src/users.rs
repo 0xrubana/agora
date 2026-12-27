@@ -1,4 +1,4 @@
-//! `/v1/users`: pengelolaan pengguna oleh admin sistem, terbatas pada organisasinya.
+//! `/v1/users`: user management by system admins, limited to their organisation.
 
 use agora_iam::{CreatedUser, NewUser, Role, Scope, UpdateUser, User, UserPage};
 use axum::{
@@ -25,7 +25,7 @@ pub fn router() -> OpenApiRouter<AppState> {
         .routes(routes!(scopes, set_scopes))
 }
 
-/// Peran superadmin hanya bisa diberikan oleh superadmin.
+/// Only a superadmin can grant the superadmin role.
 fn protect(admin: &User, roles: &[Role]) -> Result<(), ApiError> {
     if roles.contains(&Role::Superadmin) && !admin.is_superadmin() {
         return Err(ApiError::Forbidden);
@@ -33,7 +33,7 @@ fn protect(admin: &User, roles: &[Role]) -> Result<(), ApiError> {
     Ok(())
 }
 
-/// Akun superadmin hanya bisa diubah oleh superadmin.
+/// Only a superadmin can change a superadmin account.
 async fn protect_account(state: &AppState, admin: &User, id: Uuid) -> Result<(), ApiError> {
     let user = agora_iam::get_user(&state.cx.db, admin.org_id, id).await?;
     protect(admin, &user.roles)
@@ -42,11 +42,11 @@ async fn protect_account(state: &AppState, admin: &User, id: Uuid) -> Result<(),
 #[derive(Deserialize, IntoParams)]
 #[into_params(parameter_in = Query)]
 pub struct ListQuery {
-    /// Potongan nama atau email.
+    /// Part of a name or email.
     #[serde(default)]
     #[param(required = false)]
     q: String,
-    /// Mulai dari 1.
+    /// Starts at 1.
     #[serde(default)]
     #[param(required = false)]
     page: u32,
@@ -154,7 +154,7 @@ pub async fn scopes(
     ))
 }
 
-/// Mengganti semua cakupan. Peran tanpa cakupan berlaku untuk semua kegiatan dan wilayah.
+/// Replaces all scopes. A role without scopes applies to every campaign and region.
 #[utoipa::path(put, path = "/v1/users/{id}/scopes", operation_id = "set_scopes",
     params(("id" = Uuid, Path)), request_body = Vec<Scope>, responses((status = 204)))]
 pub async fn set_scopes(

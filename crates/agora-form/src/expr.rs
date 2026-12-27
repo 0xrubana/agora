@@ -1,4 +1,4 @@
-//! Pohon rumus dan bentuk teksnya. Di JSON, rumus disimpan sebagai teks.
+//! Formula tree and its text form. In JSON, formulas are stored as text.
 
 use std::fmt;
 
@@ -39,7 +39,7 @@ pub enum Op {
     Le,
     Gt,
     Ge,
-    /// Pilihan ganda memuat satu kode.
+    /// A multiple choice contains one code.
     Has,
     Add,
     Sub,
@@ -66,7 +66,7 @@ impl Op {
         }
     }
 
-    /// Makin besar makin kuat mengikat.
+    /// Larger binds tighter.
     pub fn precedence(self) -> u8 {
         match self {
             Op::Or => 1,
@@ -80,11 +80,11 @@ impl Op {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Func {
-    /// Banyak karakter.
+    /// Number of characters.
     Length,
-    /// Nilai yang sama ada di dokumen lain; hanya bisa dihitung server.
+    /// The same value exists in another document; only the server can compute this.
     Duplicate,
-    /// Sudah dijawab, termasuk dengan status khusus.
+    /// Already answered, including with a special status.
     Filled,
 }
 
@@ -138,7 +138,7 @@ impl fmt::Display for Expr {
             }
             Kind::Bin(op, left, right) => {
                 let level = op.precedence();
-                // Perbandingan tidak bisa dirangkai, jadi kedua sisinya harus lebih kuat.
+                // Comparisons cannot be chained, so both sides must bind tighter.
                 left.write(f, if level == 4 { 5 } else { level })?;
                 write!(f, " {} ", op.text())?;
                 right.write(f, level + 1)
@@ -160,6 +160,6 @@ impl<'de> Deserialize<'de> for Expr {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
         let text = String::deserialize(deserializer)?;
         crate::parser::parse_expr(&text)
-            .map_err(|d| D::Error::custom(format!("rumus \"{text}\": {}", d.message)))
+            .map_err(|d| D::Error::custom(format!("formula \"{text}\": {}", d.message)))
     }
 }

@@ -1,7 +1,7 @@
-//! M02 Wilayah dan referensi: hierarki wilayah, blok sensus, poligon, klasifikasi.
+//! M02 Regions and references: region hierarchy, census blocks, polygons, classifications.
 //!
-//! Modul lain hanya boleh memanggil antarmuka publik crate ini, bukan tabelnya.
-//! Kode anak selalu diawali kode induknya, sehingga cakupan cukup diperiksa dari awalan.
+//! Other modules may only call this crate's public interface, never its tables. A child's code
+//! always starts with its parent's code, so checking the prefix is enough to check scope.
 
 mod reference;
 
@@ -19,7 +19,7 @@ use time::{Date, macros::format_description};
 use utoipa::ToSchema;
 use uuid::Uuid;
 
-/// Dari yang paling luas.
+/// From the widest.
 pub const LEVELS: [&str; 6] = [
     "provinsi",
     "kabupaten",
@@ -45,7 +45,7 @@ pub struct Region {
 
 #[derive(Debug, Serialize, ToSchema)]
 pub struct RegionList {
-    /// Dari provinsi sampai wilayah yang dibuka.
+    /// From the province down to the opened region.
     pub path: Vec<Region>,
     pub items: Vec<Region>,
 }
@@ -62,9 +62,9 @@ pub struct RegionVersion {
 
 #[derive(Debug, Deserialize, ToSchema)]
 pub struct ImportRegions {
-    /// Kolom: kode, nama, tingkat; opsional: strata, ukuran.
+    /// Columns: kode, nama, tingkat; optional: strata, ukuran.
     pub csv: String,
-    /// Berlaku mulai tanggal ini.
+    /// Valid from this date.
     #[schema(value_type = String, format = Date)]
     pub valid_from: Date,
 }
@@ -79,11 +79,11 @@ pub struct ImportResult {
 #[derive(Debug, Serialize, ToSchema)]
 pub struct AreaResult {
     pub matched: usize,
-    /// Kode di berkas yang tidak ada di master wilayah.
+    /// Codes in the file that do not exist in the region master data.
     pub unknown: Vec<String>,
 }
 
-/// Anak langsung dari `parent`, atau hasil pencarian bila `search` diisi.
+/// Direct children of `parent`, or search results when `search` is set.
 pub async fn list(cx: &Cx, org: Uuid, parent: &str, search: &str) -> Result<RegionList> {
     let search = search.trim().to_lowercase();
     let items = sqlx::query_as!(
@@ -115,7 +115,7 @@ pub async fn list(cx: &Cx, org: Uuid, parent: &str, search: &str) -> Result<Regi
     .fetch_all(&cx.db)
     .await?;
     if !parent.is_empty() && path.last().is_none_or(|r| r.code != parent) {
-        return Err(Error::NotFound("Wilayah"));
+        return Err(Error::NotFound("The region"));
     }
     Ok(RegionList { path, items })
 }
@@ -132,8 +132,8 @@ pub async fn history(cx: &Cx, org: Uuid, code: &str) -> Result<Vec<RegionVersion
     .await?)
 }
 
-/// Menambah dan memperbarui. Nama atau tingkat yang berubah menjadi versi baru; versi lama
-/// tetap tersimpan dengan tanggal berakhirnya.
+/// Adds and updates. A changed name or level becomes a new version; the old version is kept with
+/// its end date.
 pub async fn import(cx: &Cx, org: Uuid, body: ImportRegions) -> Result<ImportResult> {
     struct Row {
         code: String,
@@ -174,19 +174,19 @@ pub async fn import(cx: &Cx, org: Uuid, body: ImportRegions) -> Result<ImportRes
         let level = row.get("tingkat").to_lowercase().replace(' ', "_");
         let valid = |c: char| c.is_ascii_alphanumeric() || c == '.' || c == '-';
         if code.is_empty() || code.len() > 32 || !code.chars().all(valid) {
-            errors.push(row.number, "kode wilayah tidak sah");
+            errors.push(row.number, "the region code is not valid");
             continue;
         }
         if !seen.insert(code.clone()) {
-            errors.push(row.number, format!("kode {code} muncul dua kali"));
+            errors.push(row.number, format!("code {code} appears twice"));
         }
         if row.get("nama").is_empty() {
-            errors.push(row.number, "nama kosong");
+            errors.push(row.number, "the name is empty");
         }
         let Some(position) = LEVELS.iter().position(|l| *l == level) else {
             errors.push(
                 row.number,
-                format!("tingkat harus salah satu dari {}", LEVELS.join(", ")),
+                format!("tingkat must be one of {}", LEVELS.join(", ")),
             );
             continue;
         };
@@ -195,7 +195,7 @@ pub async fn import(cx: &Cx, org: Uuid, body: ImportRegions) -> Result<ImportRes
             _ if size.is_empty() => None,
             Ok(n) if n >= 0 => Some(n),
             _ => {
-                errors.push(row.number, "ukuran harus bilangan bulat");
+                errors.push(row.number, "ukuran must be a whole number");
                 None
             }
         };
@@ -209,7 +209,7 @@ pub async fn import(cx: &Cx, org: Uuid, body: ImportRegions) -> Result<ImportRes
             size,
         });
     }
-    // Induk adalah kode terpanjang yang menjadi awalan kode ini.
+    // The parent is the longest code that is a prefix of this one.
     for (row, source) in rows.iter_mut().zip(&csv) {
         let parent = (1..row.code.len()).rev().find_map(|n| {
             let prefix = row.code.get(..n)?;
@@ -219,14 +219,14 @@ pub async fn import(cx: &Cx, org: Uuid, body: ImportRegions) -> Result<ImportRes
             Some((code, level)) if level >= levels[&row.code] => {
                 errors.push(
                     source.number,
-                    format!("tingkatnya harus di bawah induknya, {code}"),
+                    format!("its level must be below its parent, {code}"),
                 );
             }
             Some((code, _)) => row.parent = Some(code),
             None if row.level != "provinsi" => {
                 errors.push(
                     source.number,
-                    format!("induk untuk kode {} belum ada", row.code),
+                    format!("the parent of code {} does not exist", row.code),
                 );
             }
             None => {}
@@ -250,7 +250,7 @@ pub async fn import(cx: &Cx, org: Uuid, body: ImportRegions) -> Result<ImportRes
                     continue;
                 }
                 result.changed += 1;
-                // Hanya strata atau ukuran yang berubah, atau koreksi di hari yang sama.
+                // Only the stratum or size changed, or it is a correction on the same day.
                 if (name, level) == (&row.name, &row.level) || *from == body.valid_from {
                     sqlx::query!(
                         "UPDATE region.region SET name = $3, level = $4, stratum = $5, size = $6
@@ -268,7 +268,7 @@ pub async fn import(cx: &Cx, org: Uuid, body: ImportRegions) -> Result<ImportRes
                 }
                 if *from > body.valid_from {
                     return invalid(format!(
-                        "Wilayah {} sudah punya versi yang berlaku mulai {from}. Pakai tanggal sesudahnya.",
+                        "Region {} already has a version valid from {from}. Use a later date.",
                         row.code
                     ));
                 }
@@ -292,7 +292,7 @@ pub async fn import(cx: &Cx, org: Uuid, body: ImportRegions) -> Result<ImportRes
     sqlx::query!(
         "INSERT INTO region.region (id, org_id, code, name, level, parent_code, stratum, size, valid_from, area)
          SELECT n.id, $1, n.code, n.name, n.level, n.parent, n.stratum, n.size, $2,
-                -- Poligon versi sebelumnya dipakai sampai ada yang baru.
+                -- The polygon of the previous version is used until there is a new one.
                 (SELECT o.area FROM region.region o WHERE o.org_id = $1 AND o.code = n.code
                  ORDER BY o.valid_from DESC LIMIT 1)
          FROM unnest($3::uuid[], $4::text[], $5::text[], $6::text[], $7::text[], $8::text[], $9::int[])
@@ -309,7 +309,7 @@ pub async fn import(cx: &Cx, org: Uuid, body: ImportRegions) -> Result<ImportRes
     )
     .execute(&mut *tx)
     .await?;
-    // Wilayah lama bisa mendapat induk yang lebih dekat, misalnya setelah SLS ditambahkan.
+    // Existing regions may get a closer parent, for example after SLS are added.
     sqlx::query!(
         "UPDATE region.region r SET parent_code = p.code
          FROM (SELECT c.id, (SELECT x.code FROM region.region x
@@ -328,7 +328,7 @@ pub async fn import(cx: &Cx, org: Uuid, body: ImportRegions) -> Result<ImportRes
     Ok(result)
 }
 
-/// Menutup masa berlaku, misalnya wilayah yang dihapus karena penggabungan.
+/// Ends the validity, for example of a region removed by a merger.
 pub async fn close(cx: &Cx, org: Uuid, code: &str, until: Date) -> Result<()> {
     let children = sqlx::query_scalar!(
         r#"SELECT count(*) AS "n!" FROM region.region
@@ -339,7 +339,7 @@ pub async fn close(cx: &Cx, org: Uuid, code: &str, until: Date) -> Result<()> {
     .fetch_one(&cx.db)
     .await?;
     if children > 0 {
-        return invalid("Wilayah ini masih punya wilayah di bawahnya.");
+        return invalid("This region still has regions below it.");
     }
     let done = sqlx::query!(
         "UPDATE region.region SET valid_to = $3
@@ -351,18 +351,18 @@ pub async fn close(cx: &Cx, org: Uuid, code: &str, until: Date) -> Result<()> {
     .execute(&cx.db)
     .await?;
     if done.rows_affected() == 0 {
-        return invalid("Tanggal berakhir harus setelah tanggal mulai berlaku.");
+        return invalid("The end date must be after the start date.");
     }
     Ok(())
 }
 
-/// GeoJSON dengan `properties.kode`.
+/// GeoJSON with `properties.kode`.
 pub async fn import_areas(cx: &Cx, org: Uuid, geojson: &str) -> Result<AreaResult> {
-    let bad = || Error::Invalid("Berkas harus berupa GeoJSON FeatureCollection.".to_owned());
+    let bad = || Error::Invalid("The file must be a GeoJSON FeatureCollection.".to_owned());
     let value: Value = serde_json::from_str(geojson).map_err(|_| bad())?;
     let features = value["features"].as_array().ok_or_else(bad)?;
     if features.len() > 20_000 {
-        return invalid("Maksimal 20.000 poligon per unggahan.");
+        return invalid("At most 20,000 polygons per upload.");
     }
     let mut unknown = vec![];
     let mut matched = 0;
@@ -372,10 +372,7 @@ pub async fn import_areas(cx: &Cx, org: Uuid, geojson: &str) -> Result<AreaResul
             Value::String(code) => code.clone(),
             Value::Number(code) => code.to_string(),
             _ => {
-                return invalid(format!(
-                    "Poligon ke-{} belum punya properties.kode.",
-                    index + 1
-                ));
+                return invalid(format!("Polygon {} has no properties.kode.", index + 1));
             }
         };
         let updated = sqlx::query!(
@@ -389,7 +386,7 @@ pub async fn import_areas(cx: &Cx, org: Uuid, geojson: &str) -> Result<AreaResul
         .execute(&mut *tx)
         .await
         .map_err(|e| match e.as_database_error() {
-            Some(_) => Error::Invalid(format!("Poligon untuk kode {code} tidak bisa dibaca.")),
+            Some(_) => Error::Invalid(format!("The polygon for code {code} cannot be read.")),
             None => e.into(),
         })?;
         if updated.rows_affected() == 0 {
@@ -402,7 +399,7 @@ pub async fn import_areas(cx: &Cx, org: Uuid, geojson: &str) -> Result<AreaResul
     Ok(AreaResult { matched, unknown })
 }
 
-/// Poligon anak langsung dari `parent`, disederhanakan untuk ditampilkan di peta.
+/// Polygons of the direct children of `parent`, simplified for display on a map.
 pub async fn areas(cx: &Cx, org: Uuid, parent: &str) -> Result<Value> {
     let value = sqlx::query_scalar!(
         r#"SELECT jsonb_build_object('type', 'FeatureCollection', 'features', coalesce(jsonb_agg(
@@ -422,7 +419,7 @@ pub async fn areas(cx: &Cx, org: Uuid, parent: &str) -> Result<Value> {
     Ok(value)
 }
 
-/// Apakah titik berada di dalam poligon wilayah; `None` bila poligonnya belum ada.
+/// Whether a point lies inside the region's polygon; `None` when there is no polygon yet.
 pub async fn contains(cx: &Cx, org: Uuid, code: &str, lat: f64, lon: f64) -> Result<Option<bool>> {
     let found = sqlx::query_scalar!(
         "SELECT ST_Covers(area, ST_SetSRID(ST_MakePoint($4, $3), 4326)) FROM region.region
@@ -437,7 +434,7 @@ pub async fn contains(cx: &Cx, org: Uuid, code: &str, lat: f64, lon: f64) -> Res
     Ok(found.flatten())
 }
 
-/// Kode dari `codes` yang tidak ada di master wilayah.
+/// Codes from `codes` that do not exist in the region master data.
 pub async fn unknown_codes(cx: &Cx, org: Uuid, codes: &[String]) -> Result<Vec<String>> {
     Ok(sqlx::query_scalar!(
         r#"SELECT DISTINCT c AS "c!" FROM unnest($2::text[]) c
@@ -451,7 +448,7 @@ pub async fn unknown_codes(cx: &Cx, org: Uuid, codes: &[String]) -> Result<Vec<S
     .await?)
 }
 
-/// Nama wilayah per kode. Kode yang tidak dikenal tidak ikut.
+/// Region names per code. Unknown codes are left out.
 pub async fn names(cx: &Cx, org: Uuid, codes: &[String]) -> Result<HashMap<String, String>> {
     let rows = sqlx::query!(
         "SELECT code, name FROM region.region
@@ -464,7 +461,7 @@ pub async fn names(cx: &Cx, org: Uuid, codes: &[String]) -> Result<HashMap<Strin
     Ok(rows.into_iter().map(|r| (r.code, r.name)).collect())
 }
 
-/// Satu blok sensus sebagai calon sampel tahap pertama.
+/// One census block as a first-stage sample candidate.
 #[derive(Clone, Debug)]
 pub struct Block {
     pub code: String,
@@ -472,7 +469,7 @@ pub struct Block {
     pub size: Option<i32>,
 }
 
-/// Blok sensus di wilayah kerja, urut kode.
+/// Census blocks in the work area, ordered by code.
 pub async fn blocks(cx: &Cx, org: Uuid, prefixes: &[String]) -> Result<Vec<Block>> {
     Ok(sqlx::query_as!(
         Block,
@@ -488,7 +485,7 @@ pub async fn blocks(cx: &Cx, org: Uuid, prefixes: &[String]) -> Result<Vec<Block
     .await?)
 }
 
-/// Tanggal `2026-12-31`.
+/// A `2026-12-31` date.
 pub fn parse_date(text: &str) -> Option<Date> {
     Date::parse(text, format_description!("[year]-[month]-[day]")).ok()
 }

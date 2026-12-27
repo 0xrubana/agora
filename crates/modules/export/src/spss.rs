@@ -1,8 +1,8 @@
-//! SPSS .sav tanpa kompresi, UTF-8.
+//! SPSS .sav without compression, UTF-8.
 
 use crate::table::{Cell, Table, clip, short_names};
 
-/// Teks lebih panjang dari ini dipotong; berkas lain memuatnya utuh.
+/// Text longer than this is truncated; the other files contain it in full.
 const MAX_TEXT: usize = 255;
 
 fn int(out: &mut Vec<u8>, value: usize) {
@@ -41,7 +41,7 @@ pub fn write(table: &Table) -> Vec<u8> {
             }
         })
         .collect();
-    // Banyaknya satuan delapan bita per variabel.
+    // Number of eight-byte units per variable.
     let slots = |width: usize| width.div_ceil(8).max(1);
     let case: usize = widths.iter().map(|w| slots(*w)).sum();
 
@@ -64,7 +64,7 @@ pub fn write(table: &Table) -> Vec<u8> {
         int(&mut out, *width);
         int(&mut out, 1);
         int(&mut out, 0);
-        // Format: jenis (F=5, A=1), lebar, desimal.
+        // Format: type (F=5, A=1), width, decimals.
         let format = if column.numeric {
             (5 << 16) | (10 << 8)
         } else {
@@ -104,7 +104,7 @@ pub fn write(table: &Table) -> Vec<u8> {
         .flat_map(|v| v.to_le_bytes())
         .collect();
     extension(&mut out, 3, 4, &machine);
-    // Penanda kosong, tertinggi, dan terendah.
+    // Missing, highest, and lowest markers.
     let lowest = f64::from_bits((-f64::MAX).to_bits() - 1);
     let floats: Vec<u8> = [-f64::MAX, f64::MAX, lowest]
         .iter()

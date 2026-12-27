@@ -5,14 +5,14 @@ export async function campaign(locals: App.Locals, id: string) {
 	return unwrap(await locals.api.GET('/v1/campaigns/{id}', { params: { path: { id } } }));
 }
 
-export async function stage(locals: App.Locals, params: { id: string; tahap: string }) {
+export async function stage(locals: App.Locals, params: { id: string; stage: string }) {
 	const found = await campaign(locals, params.id);
-	const stage = found.stages.find((s) => s.id === params.tahap);
-	if (!stage) error(404, 'Tahap tidak ditemukan.');
+	const stage = found.stages.find((s) => s.id === params.stage);
+	if (!stage) error(404, 'The stage was not found.');
 	return { campaign: found, stage };
 }
 
-/** Petugas atau pengawas yang diterima di kegiatan ini. */
+/** Field workers or supervisors accepted in this campaign. */
 export async function crew(locals: App.Locals, id: string) {
 	const staff = unwrap(await locals.api.GET('/v1/campaigns/{id}/staff', { params: { path: { id } } }));
 	return staff

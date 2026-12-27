@@ -1,4 +1,4 @@
-//! Pintu masuk responden. Balasannya tidak pernah menyebut apakah suatu unit sudah terdaftar.
+//! The respondent entrance. Its replies never reveal whether a unit is registered.
 
 use agora_campaign::StageInfo;
 use agora_iam::common::{Result, conflict, invalid, line};
@@ -14,7 +14,7 @@ use crate::links::{LinkKind, Verification, code_hash, token_hash};
 
 const SESSION: Duration = Duration::hours(12);
 
-/// Tautan yang masih berlaku.
+/// A link that is still valid.
 #[derive(Clone, Debug)]
 pub struct Link {
     pub id: Uuid,
@@ -36,21 +36,21 @@ pub struct RespondentSession {
 
 #[derive(Debug)]
 pub enum Opened {
-    /// Tautan generik: responden mengisi data diri dulu.
+    /// Generic link: the respondent fills in personal details first.
     Generic(Box<Link>),
-    /// Isian sudah memuat data rahasia, jadi kode pribadi diperlukan.
+    /// The response already contains confidential data, so the personal code is required.
     NeedsResume,
     Session {
         token: String,
         expires_at: OffsetDateTime,
-        /// Ditampilkan sekali, untuk melanjutkan di lain waktu.
+        /// Shown once, to continue at another time.
         resume_code: Option<String>,
     },
 }
 
 #[derive(Debug, Deserialize, ToSchema)]
 pub struct StartRequest {
-    /// Bagian akhir alamat tautan generik.
+    /// Last part of the generic link address.
     pub token: String,
     pub name: String,
     #[serde(default)]
@@ -63,7 +63,7 @@ pub struct StartRequest {
     pub email_code: String,
 }
 
-/// Membatasi laju per kunci. Kuncinya di-hash, jadi alamat IP tidak tersimpan.
+/// Limits the rate per key. Keys are hashed, so IP addresses are not stored.
 pub async fn rate(cx: &Cx, action: &str, who: &str, max: i32, window: Duration) -> Result<()> {
     let hits = sqlx::query_scalar!(
         "INSERT INTO response.rate AS r (key, hits, window_start) VALUES ($1, 1, now())
@@ -84,7 +84,7 @@ pub async fn rate(cx: &Cx, action: &str, who: &str, max: i32, window: Duration) 
     Ok(())
 }
 
-/// Mencari tautan dari alamatnya atau dari kode akses.
+/// Finds a link by its address or by access code.
 pub async fn find_link(cx: &Cx, token: &str, code: &str) -> Result<Link> {
     let row = sqlx::query!(
         "SELECT id, org_id, stage_id, kind, unit_id, region_code, quota, used, verification,
@@ -96,10 +96,10 @@ pub async fn find_link(cx: &Cx, token: &str, code: &str) -> Result<Link> {
     .fetch_optional(&cx.db)
     .await?;
     let Some(row) = row.filter(|r| r.revoked_at.is_none()) else {
-        return invalid("Tautan atau kode akses ini tidak berlaku. Periksa kembali undangan Anda.");
+        return invalid("This link or access code is not valid. Check your invitation again.");
     };
     if row.expires_at <= OffsetDateTime::now_utc() {
-        return conflict("Masa pengisian lewat tautan ini sudah berakhir.");
+        return conflict("The period for answering through this link has ended.");
     }
     Ok(Link {
         id: row.id,
@@ -118,7 +118,7 @@ pub async fn link_running(cx: &Cx, link: &Link) -> Result<StageInfo> {
     let stage = agora_campaign::find_stage(cx, link.stage_id).await?;
     match stage.require_running() {
         Ok(()) => Ok(stage),
-        Err(_) => conflict("Survei ini sedang tidak menerima isian."),
+        Err(_) => conflict("This survey is not accepting responses right now."),
     }
 }
 
@@ -135,10 +135,10 @@ pub async fn open_link(cx: &Cx, link: Link, resume_code: &str) -> Result<Opened>
     )
     .fetch_optional(&cx.db)
     .await?
-    .ok_or(Error::NotFound("Dokumen"))?;
-    if doc.holder.is_some() || doc.status == Status::TanpaRespons.as_str() {
+    .ok_or(Error::NotFound("The document"))?;
+    if doc.holder.is_some() || doc.status == Status::NonResponse.as_str() {
         return conflict(
-            "Isian ini sedang ditangani petugas. Hubungi petugas atau penyelenggara survei.",
+            "A field worker is handling this response. Contact them or the survey organiser.",
         );
     }
     let known = doc.resume_hash.is_some();
@@ -146,7 +146,7 @@ pub async fn open_link(cx: &Cx, link: Link, resume_code: &str) -> Result<Opened>
         if resume_code.trim().is_empty() {
             return Ok(Opened::NeedsResume);
         }
-        return invalid("Kode pribadi salah.");
+        return invalid("The personal code is wrong.");
     }
     sqlx::query!(
         "UPDATE response.access_link SET opened_at = coalesce(opened_at, now()) WHERE id = $1",
@@ -204,7 +204,7 @@ async fn new_session(cx: &Cx, response: Uuid, link: Uuid, issue_code: bool) -> R
     })
 }
 
-/// Melanjutkan isian dari tautan generik dengan kode pribadi.
+/// Continues a generic link response with the personal code.
 pub async fn resume(cx: &Cx, code: &str) -> Result<Opened> {
     let doc = sqlx::query!(
         r#"SELECT r.id, r.link_id AS "link_id!", r.holder, l.revoked_at, l.stage_id
@@ -215,15 +215,15 @@ pub async fn resume(cx: &Cx, code: &str) -> Result<Opened> {
     .fetch_optional(&cx.db)
     .await?;
     let Some(doc) = doc.filter(|d| d.holder.is_none() && d.revoked_at.is_none()) else {
-        return invalid("Kode pribadi ini tidak berlaku. Periksa kembali catatan Anda.");
+        return invalid("This personal code is not valid. Check your notes again.");
     };
     new_session(cx, doc.id, doc.link_id, false).await
 }
 
-/// Membuat kode verifikasi email. Kodenya dikembalikan untuk dikirim oleh modul notifikasi.
+/// Creates an email verification code. It is returned for the notification module to send.
 pub async fn request_email_code(cx: &Cx, link: &Link, email: &str) -> Result<String> {
     if link.verification != Verification::Email {
-        return invalid("Tautan ini tidak memakai verifikasi email.");
+        return invalid("This link does not use email verification.");
     }
     let code = random_digits()?;
     sqlx::query!(
@@ -243,7 +243,8 @@ fn email_hash(cx: &Cx, email: &str) -> Vec<u8> {
     cx.vault.hash("alamat-email", &email.trim().to_lowercase())
 }
 
-/// `eligible` berisi unit sasaran tahap ini bila memakai sampel; unit lain tidak dihitung.
+/// `eligible` holds the target units of this stage when it uses a sample; other units are not
+/// counted.
 pub async fn start(
     cx: &Cx,
     link: &Link,
@@ -252,12 +253,12 @@ pub async fn start(
     eligible: Option<&[Uuid]>,
 ) -> Result<Opened> {
     let (form, version) = stage.form()?;
-    let name = line(&request.name, "Nama", 200)?;
-    let address = line(&request.address, "Alamat", 400)?;
+    let name = line(&request.name, "Name", 200)?;
+    let address = line(&request.address, "Address", 400)?;
     let mut region = link.region_code.clone();
     match link.verification {
-        Verification::Tanpa => {}
-        Verification::KodeWilayah => {
+        Verification::Without => {}
+        Verification::RegionCode => {
             region = request.region_code.trim().to_owned();
             let known = !region.is_empty()
                 && region.starts_with(&link.region_code)
@@ -265,11 +266,11 @@ pub async fn start(
                     .await?
                     .is_empty();
             if !known {
-                return invalid("Kode wilayah tidak sesuai. Periksa surat pemberitahuan Anda.");
+                return invalid("The region code does not match. Check your notification letter.");
             }
         }
         Verification::Email => {
-            // Percobaan dihitung dulu, sehingga tebakan serentak tetap terbatas.
+            // Attempts are counted first, so concurrent guesses stay limited.
             let checked = sqlx::query_scalar!(
                 r#"UPDATE response.email_check SET attempts = attempts + 1
                    WHERE id = (SELECT id FROM response.email_check
@@ -283,7 +284,7 @@ pub async fn start(
             .fetch_optional(&cx.db)
             .await?;
             if checked != Some(true) {
-                return invalid("Kode dari email salah atau sudah kedaluwarsa.");
+                return invalid("The code from the email is wrong or has expired.");
             }
         }
     }
@@ -307,9 +308,9 @@ pub async fn start(
     .execute(&mut *tx)
     .await?;
     if slot.rows_affected() == 0 {
-        return conflict("Kuota pengisian lewat tautan ini sudah penuh.");
+        return conflict("The quota for this link has been reached.");
     }
-    // Unit yang sudah punya dokumen tidak ditimpa; isian ini masuk antrean pemeriksaan.
+    // A unit that already has a document is not overwritten; this response joins the review queue.
     let taken = match matched {
         Some(unit) => {
             sqlx::query_scalar!(

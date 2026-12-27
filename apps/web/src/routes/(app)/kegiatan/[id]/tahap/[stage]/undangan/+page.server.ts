@@ -4,7 +4,7 @@ import { endOfDay, integer, optional, text } from '#lib/server/form.ts';
 import type { Schemas } from '@agora/api-client';
 
 export const load = async ({ locals, params, url }) => {
-	const path = { id: params.tahap };
+	const path = { id: params.stage };
 	const page = Number(url.searchParams.get('hal')) || 1;
 	const [unique, generic, candidates, mail] = await Promise.all([
 		locals.api.GET('/v1/stages/{id}/links', { params: { path, query: { kind: 'unik', page } } }),
@@ -20,13 +20,13 @@ const VERIFICATIONS: Schemas['Verification'][] = ['tanpa', 'email', 'kode_wilaya
 export const actions = {
 	invite: async ({ request, locals, params }) => {
 		const expires_at = endOfDay(text(await request.formData(), 'until'));
-		const result = await locals.api.POST('/v1/stages/{id}/invitations', { params: { path: { id: params.tahap } }, body: { expires_at } });
+		const result = await locals.api.POST('/v1/stages/{id}/invitations', { params: { path: { id: params.stage } }, body: { expires_at } });
 		return reply(result, result.data?.created ? `${result.data.created} undangan dibuat.` : 'Tidak ada undangan baru. Unit lainnya sudah punya undangan atau sudah dibagikan ke petugas.');
 	},
 	email: async ({ request, locals, params }) => {
 		const form = await request.formData();
 		const result = await locals.api.POST('/v1/stages/{id}/invitations/email', {
-			params: { path: { id: params.tahap } },
+			params: { path: { id: params.stage } },
 			body: { base_url: AGORA_CAWI_URL, subject: text(form, 'subject'), body: text(form, 'body') }
 		});
 		const without = result.data?.without_email;
@@ -35,7 +35,7 @@ export const actions = {
 	generic: async ({ request, locals, params }) => {
 		const form = await request.formData();
 		const result = await locals.api.POST('/v1/stages/{id}/links', {
-			params: { path: { id: params.tahap } },
+			params: { path: { id: params.stage } },
 			body: {
 				label: text(form, 'label'),
 				region_code: text(form, 'region_code').trim(),
@@ -48,12 +48,12 @@ export const actions = {
 	},
 	revoke: async ({ request, locals, params }) => {
 		const link = text(await request.formData(), 'id');
-		return reply(await locals.api.DELETE('/v1/stages/{id}/links/{link}', { params: { path: { id: params.tahap, link } } }), 'Tautan dicabut dan langsung tidak berlaku.');
+		return reply(await locals.api.DELETE('/v1/stages/{id}/links/{link}', { params: { path: { id: params.stage, link } } }), 'Tautan dicabut dan langsung tidak berlaku.');
 	},
 	reissue: async ({ request, locals, params }) => {
 		const form = await request.formData();
 		const result = await locals.api.POST('/v1/stages/{id}/links/{link}/reissue', {
-			params: { path: { id: params.tahap, link: text(form, 'id') } },
+			params: { path: { id: params.stage, link: text(form, 'id') } },
 			body: { expires_at: endOfDay(text(form, 'until')) }
 		});
 		return reply(result, 'Tautan baru dibuat. Tautan lama tidak berlaku lagi.');

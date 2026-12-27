@@ -1,5 +1,5 @@
 <script lang="ts">
-	/** Unggahan CSV beserta contoh isinya, supaya susunan kolomnya tidak perlu ditebak. */
+	/** CSV upload with sample contents, so the columns need no guessing. */
 	let { label = 'Berkas CSV', sample, name, note }: { label?: string; sample: string; name: string; note?: string } = $props();
 	const uid = $props.id();
 	const header = $derived(sample.split('\n')[0]?.split(';').join(', '));

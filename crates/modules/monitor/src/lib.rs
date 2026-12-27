@@ -1,6 +1,6 @@
-//! M14 Monitoring: rekap progres, kinerja petugas, peringatan.
+//! M14 Monitoring: progress summaries, worker performance, alerts.
 //!
-//! Modul lain hanya boleh memanggil antarmuka publik crate ini, bukan tabelnya.
+//! Other modules may only call this crate's public interface, never its tables.
 
 use std::collections::BTreeMap;
 
@@ -14,7 +14,7 @@ use time::{Date, Duration, OffsetDateTime};
 use utoipa::ToSchema;
 use uuid::Uuid;
 
-/// Rekap lebih tua dari ini dihitung ulang saat dasbor dibuka.
+/// Summaries older than this are recalculated when the dashboard is opened.
 const FRESH: Duration = Duration::seconds(60);
 
 #[derive(Clone, Debug, Default, Serialize, ToSchema)]
@@ -26,7 +26,7 @@ pub struct Counts {
     pub returned: i64,
     pub approved: i64,
     pub nonresponse: i64,
-    /// Terkirim, termasuk yang sedang dan sudah diperiksa.
+    /// Submitted, including those under review and already reviewed.
     pub sent: i64,
 }
 
@@ -56,22 +56,28 @@ pub struct WorkerProgress {
     pub counts: Counts,
     #[serde(with = "time::serde::rfc3339::option")]
     pub last_event: Option<OffsetDateTime>,
-    /// Rata-rata waktu aktif per dokumen terkirim, dalam menit.
+    /// Average active time per submitted document, in minutes.
     pub minutes: Option<f64>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum AlertKind {
-    Tertinggal,
-    BelumSinkron,
-    TanpaRespons,
-    BanyakDikembalikan,
-    AntreanLama,
-    PolaIsian,
+    #[serde(rename = "tertinggal")]
+    BehindSchedule,
+    #[serde(rename = "belum_sinkron")]
+    NotSynced,
+    #[serde(rename = "tanpa_respons")]
+    NonResponse,
+    #[serde(rename = "banyak_dikembalikan")]
+    ManyReturned,
+    #[serde(rename = "antrean_lama")]
+    LongQueue,
+    #[serde(rename = "pola_isian")]
+    AnswerPattern,
 }
 
-/// Setiap peringatan disertai langkah berikutnya.
+/// Every alert comes with its next step.
 #[derive(Debug, Serialize, ToSchema)]
 pub struct Alert {
     pub kind: AlertKind,
@@ -86,14 +92,14 @@ pub struct Dashboard {
     #[serde(with = "time::serde::rfc3339")]
     pub computed_at: OffsetDateTime,
     pub counts: Counts,
-    /// Persentase yang seharusnya sudah tercapai menurut jadwal.
+    /// Percentage that should have been reached according to the schedule.
     pub expected_pct: f64,
     pub regions: Vec<RegionProgress>,
     pub workers: Vec<WorkerProgress>,
     pub alerts: Vec<Alert>,
 }
 
-/// Menghitung ulang rekap satu tahap.
+/// Recalculates the summary of one stage.
 pub async fn refresh(cx: &Cx, stage: Uuid) -> Result<()> {
     let now = OffsetDateTime::now_utc();
     let rows = agora_response::aggregate(cx, stage).await?;
@@ -139,7 +145,7 @@ async fn summary(cx: &Cx, stage: Uuid) -> Result<(OffsetDateTime, Vec<Aggregate>
     ))
 }
 
-/// Bagian jadwal yang sudah lewat, 0 sampai 100.
+/// Share of the schedule that has passed, 0 to 100.
 fn schedule_pct(starts: Date, ends: Date, today: Date) -> f64 {
     let whole = (ends - starts).whole_days() + 1;
     let passed = (today - starts).whole_days().clamp(0, whole);
@@ -150,7 +156,7 @@ fn pct(part: i64, whole: i64) -> f64 {
     part as f64 / whole.max(1) as f64 * 100.0
 }
 
-/// `units` adalah sasaran tahap, dipakai sebagai target bila target wilayah belum diisi.
+/// `units` are the stage's targets, used as the target when region targets are not set.
 pub async fn dashboard(
     cx: &Cx,
     stage: &StageInfo,
@@ -163,7 +169,7 @@ pub async fn dashboard(
     let visible = |code: &str| code.starts_with(region) && covers(reach, code);
     rows.retain(|r| visible(&r.region_code));
 
-    // Target per wilayah terkecil yang diketahui.
+    // Target per smallest known region.
     let given = agora_campaign::targets(cx, stage.org_id, stage.id).await?;
     let targets: Vec<(String, i64)> = if given.is_empty() {
         units
@@ -228,7 +234,7 @@ pub async fn dashboard(
     let ids: Vec<Uuid> = by_worker.keys().copied().collect();
     let names = agora_iam::user_names(&cx.db, stage.org_id, &ids).await?;
     let now = OffsetDateTime::now_utc();
-    // Batas hari mengikuti WIB.
+    // Day boundaries follow Western Indonesia Time.
     let today = now.to_offset(time::macros::offset!(+7)).date();
     let expected_pct = schedule_pct(stage.starts_on, stage.ends_on, today);
     let mut alerts = vec![];
@@ -254,7 +260,7 @@ pub async fn dashboard(
         let hours = last_event.map(|at| (now - at).as_seconds_f64() / 3600.0);
         if let Some(hours) = hours.filter(|h| open > 0 && *h > thresholds.silent_hours) {
             alert(
-                AlertKind::BelumSinkron,
+                AlertKind::NotSynced,
                 format!(
                     "{name} belum mengirim apa pun selama {:.0} jam, dan masih punya {open} tugas.",
                     hours
@@ -266,7 +272,7 @@ pub async fn dashboard(
         let returned: i64 = own.iter().map(|r| r.ever_returned).sum();
         if reviewed >= 5 && pct(returned, reviewed) > thresholds.returned_pct {
             alert(
-                AlertKind::BanyakDikembalikan,
+                AlertKind::ManyReturned,
                 format!(
                     "{name}: {returned} dari {reviewed} dokumen yang diperiksa pernah dikembalikan."
                 ),
@@ -285,7 +291,7 @@ pub async fn dashboard(
     for pattern in agora_quality::patterns(cx, stage.id).await? {
         if let Some(name) = names.get(&pattern.user_id).filter(|_| pattern.unusual) {
             alerts.push(Alert {
-                kind: AlertKind::PolaIsian,
+                kind: AlertKind::AnswerPattern,
                 text: format!("Pola isian {name} menyimpang jauh dari rekannya."),
                 next_step: "Periksa beberapa dokumennya, atau adakan wawancara ulang.".into(),
                 region_code: None,
@@ -293,7 +299,7 @@ pub async fn dashboard(
             });
         }
     }
-    if stage.kind == StageKind::Pendataan {
+    if stage.kind == StageKind::Enumeration {
         let places = regions
             .iter()
             .map(|r| (Some(&r.code), r.name.as_str(), &r.counts));
@@ -307,7 +313,7 @@ pub async fn dashboard(
             let gap = expected_pct - pct(c.sent + c.nonresponse, c.target);
             if c.target > 0 && gap > thresholds.behind_pct {
                 alerts.push(Alert {
-                    kind: AlertKind::Tertinggal,
+                    kind: AlertKind::BehindSchedule,
                     text: format!("{name} tertinggal {gap:.0} poin persen dari jadwal."),
                     next_step: "Buka wilayahnya untuk melihat petugas yang tersendat.".into(),
                     region_code: code.cloned(),
@@ -321,7 +327,7 @@ pub async fn dashboard(
     let days = oldest.map(|at| (now - at).as_seconds_f64() / 86_400.0);
     if let Some(days) = days.filter(|d| *d > thresholds.queue_days) {
         alerts.push(Alert {
-            kind: AlertKind::AntreanLama,
+            kind: AlertKind::LongQueue,
             text: format!(
                 "{} dokumen menunggu diperiksa, yang terlama sejak {days:.0} hari lalu.",
                 counts.waiting
@@ -341,7 +347,8 @@ pub async fn dashboard(
     })
 }
 
-/// Blok dibandingkan dengan rata-rata kabupatennya, yaitu empat angka pertama kode wilayah.
+/// Blocks are compared with their regency average, the regency being the first four digits of the
+/// region code.
 fn nonresponse_alerts(rows: &[Aggregate], thresholds: &Thresholds, alerts: &mut Vec<Alert>) {
     let mut blocks: BTreeMap<&str, (i64, i64)> = BTreeMap::new();
     let mut districts: BTreeMap<&str, (i64, i64)> = BTreeMap::new();
@@ -360,7 +367,7 @@ fn nonresponse_alerts(rows: &[Aggregate], thresholds: &Thresholds, alerts: &mut 
         let ratio = pct(missing, visited) / pct(all, total).max(f64::MIN_POSITIVE);
         if missing >= 3 && ratio > thresholds.nonresponse_ratio {
             alerts.push(Alert {
-                kind: AlertKind::TanpaRespons,
+                kind: AlertKind::NonResponse,
                 text: format!("Wilayah {code}: {missing} dari {visited} kasus tanpa respons."),
                 next_step: "Tinjau kode kunjungan, lalu jadwalkan kunjungan ulang.".into(),
                 region_code: Some(code.to_owned()),
@@ -376,7 +383,7 @@ mod tests {
     use time::macros::date;
 
     #[test]
-    fn jadwal() {
+    fn schedule() {
         let (start, end) = (date!(2027 - 01 - 01), date!(2027 - 01 - 10));
         assert_eq!(schedule_pct(start, end, date!(2026 - 12 - 01)), 0.0);
         assert_eq!(schedule_pct(start, end, date!(2027 - 01 - 06)), 50.0);

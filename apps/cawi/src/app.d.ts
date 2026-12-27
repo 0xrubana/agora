@@ -5,7 +5,7 @@ declare global {
 		interface Locals {
 			api: ApiClient;
 			signedIn: boolean;
-			/** Memanggil API langsung atas nama responden, untuk berkas. */
+			/** Calls the API directly on behalf of the respondent, for files. */
 			raw: (path: string, init?: RequestInit) => Promise<Response>;
 		}
 	}

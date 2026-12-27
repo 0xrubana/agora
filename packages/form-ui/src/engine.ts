@@ -1,38 +1,38 @@
-import init, { kode_sah, Mesin, tulis, urai } from '../pkg/agora_form_wasm.js';
+import init, { is_valid_code, Engine as WasmEngine, print, parse } from '../pkg/agora_form_wasm.js';
 import wasmUrl from '../pkg/agora_form_wasm_bg.wasm?url';
-import type { Isian, Laporan, ModelLengkap, Posisi, Tampilan } from './types.ts';
+import type { Answers, Report, FullModel, Position, View } from './types.ts';
 
 let ready: Promise<unknown> | undefined;
 
-/** Hanya di browser. Panggil sekali sebelum membuat `Engine`. */
+/** Browser only. Call once before creating an `Engine`. */
 export const loadEngine = () => (ready ??= init({ module_or_path: wasmUrl }));
 
-/** Kosong bila penulisan teksnya masih salah. */
-export function parseForm(source: string): ModelLengkap | null {
-	const text = urai(source);
+/** Empty while the text still has syntax errors. */
+export function parseForm(source: string): FullModel | null {
+	const text = parse(source);
 	return text ? JSON.parse(text) : null;
 }
 
-/** Komentar tidak ikut tertulis. Melempar galat bila ada rumus yang salah tulis. */
-export const writeForm = (model: ModelLengkap): string => tulis(JSON.stringify(model));
+/** Comments are lost. Throws if a formula has a syntax error. */
+export const writeForm = (model: FullModel): string => print(JSON.stringify(model));
 
-export const validCode = (code: string): boolean => kode_sah(code);
+export const validCode = (code: string): boolean => is_valid_code(code);
 
-/** Satu teks kuesioner yang sudah diperiksa. Panggil `free` bila tidak dipakai lagi. */
+/** One checked questionnaire text. Call `free` when it is no longer used. */
 export class Engine {
-	#mesin: Mesin;
-	readonly report: Laporan;
+	#engine: WasmEngine;
+	readonly report: Report;
 
 	constructor(source: string, previous?: string | null) {
-		this.#mesin = new Mesin(source, previous ?? undefined);
-		this.report = JSON.parse(this.#mesin.laporan());
+		this.#engine = new WasmEngine(source, previous ?? undefined);
+		this.report = JSON.parse(this.#engine.report());
 	}
 
-	view(isian: Isian, posisi: Posisi): Tampilan {
-		return JSON.parse(this.#mesin.tampilkan(JSON.stringify(isian), JSON.stringify(posisi)));
+	view(answers: Answers, position: Position): View {
+		return JSON.parse(this.#engine.view(JSON.stringify(answers), JSON.stringify(position)));
 	}
 
 	free() {
-		this.#mesin.free();
+		this.#engine.free();
 	}
 }

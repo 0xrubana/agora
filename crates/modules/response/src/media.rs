@@ -1,4 +1,4 @@
-//! Foto, audio, tanda tangan, dan berkas. Disimpan terenkripsi.
+//! Photos, audio, signatures, and files. Stored encrypted.
 
 use agora_iam::common::{Result, conflict, invalid};
 use agora_iam::{Cx, Error};
@@ -28,7 +28,7 @@ pub struct Media {
     pub size: i32,
 }
 
-/// `id` dari pengisi, sehingga unggahan yang diulang tidak tersimpan dua kali.
+/// `id` comes from whoever fills in the form, so a repeated upload is not stored twice.
 pub async fn save_media(
     cx: &Cx,
     doc: &Document,
@@ -38,13 +38,13 @@ pub async fn save_media(
 ) -> Result<Media> {
     let mime = mime.split(';').next().unwrap_or_default().trim();
     if !MIMES.contains(&mime) {
-        return invalid("Jenis berkas ini tidak didukung. Pakai JPEG, PNG, WebP, audio, atau PDF.");
+        return invalid("This file type is not supported. Use JPEG, PNG, WebP, audio, or PDF.");
     }
     if bytes.is_empty() || bytes.len() > MAX_BYTES {
-        return invalid("Ukuran berkas maksimal 10 MB.");
+        return invalid("A file may be at most 10 MB.");
     }
     if !doc.status.editable() {
-        return conflict("Dokumen ini sudah terkirim.");
+        return conflict("This document has been submitted.");
     }
     let count = sqlx::query_scalar!(
         r#"SELECT count(*) AS "n!" FROM response.media WHERE response_id = $1"#,
@@ -53,7 +53,7 @@ pub async fn save_media(
     .fetch_one(&cx.db)
     .await?;
     if count >= MAX_FILES {
-        return invalid(format!("Maksimal {MAX_FILES} berkas per dokumen."));
+        return invalid(format!("At most {MAX_FILES} files per document."));
     }
     let digest = cx.vault.hash("media", &data_hex(bytes));
     let size = bytes.len() as i32;
@@ -71,7 +71,7 @@ pub async fn save_media(
     .execute(&cx.db)
     .await?;
     if saved.rows_affected() == 0 {
-        return conflict("ID berkas ini sudah dipakai.");
+        return conflict("This file ID is already in use.");
     }
     Ok(Media {
         id,
@@ -88,7 +88,7 @@ fn data_hex(bytes: &[u8]) -> String {
     })
 }
 
-/// (jenis, isi)
+/// (type, contents)
 pub async fn load_media(cx: &Cx, doc: Uuid, id: Uuid) -> Result<(String, Vec<u8>)> {
     let row = sqlx::query!(
         "SELECT mime, content FROM response.media WHERE id = $1 AND response_id = $2",
@@ -97,6 +97,6 @@ pub async fn load_media(cx: &Cx, doc: Uuid, id: Uuid) -> Result<(String, Vec<u8>
     )
     .fetch_optional(&cx.db)
     .await?
-    .ok_or(Error::NotFound("Berkas"))?;
+    .ok_or(Error::NotFound("The file"))?;
     Ok((row.mime, cx.vault.open(id.as_bytes(), &row.content)?))
 }

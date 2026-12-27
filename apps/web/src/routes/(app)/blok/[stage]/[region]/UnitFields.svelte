@@ -2,7 +2,7 @@
 	import type { Schemas } from '@agora/api-client';
 	import Field from '#lib/components/Field.svelte';
 	let { unit }: { unit?: Schemas['Unit'] } = $props();
-	// svelte-ignore state_referenced_locally -- nilai awal formulir
+	// svelte-ignore state_referenced_locally -- initial form values
 	let lat = $state(unit?.identity.lat?.toString() ?? '');
 	// svelte-ignore state_referenced_locally
 	let lon = $state(unit?.identity.lon?.toString() ?? '');
@@ -15,7 +15,7 @@
 				lon = coords.longitude.toFixed(6);
 				status = `Akurasi ${Math.round(coords.accuracy)} meter.`;
 			},
-			() => (status = 'Lokasi tidak bisa diambil. Periksa izin lokasi di browser.'),
+			() => (status = "Your location is not available. Check the browser's location permission."),
 			{ enableHighAccuracy: true, timeout: 20_000 }
 		);
 	}

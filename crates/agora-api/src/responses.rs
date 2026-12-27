@@ -1,4 +1,4 @@
-//! `/v1/responses`: dokumen isian untuk petugas dan pengawas.
+//! `/v1/responses`: response documents for field workers and supervisors.
 
 use std::collections::HashMap;
 
@@ -6,10 +6,10 @@ use agora_iam::{Actor, Error, Role};
 use agora_listing::Unit;
 use agora_quality::{Flag, ReviewInput, ReviewNote};
 use agora_response::{
-    Answers, Author, AuthorKind, Document, DocumentFilter, HistoryItem, Media, NewVisit, Status,
-    StatusChange, Visit,
+    Author, AuthorKind, Document, DocumentAnswers, DocumentFilter, HistoryItem, Media, NewVisit,
+    Status, StatusChange, Visit,
 };
-use agora_sync_proto::{Diterima, Kiriman};
+use agora_sync_proto::{Accepted, Submission};
 use axum::{
     Json,
     body::Bytes,
@@ -25,8 +25,8 @@ use uuid::Uuid;
 
 use crate::{AppState, auth::Member, error::ApiError};
 
-/// Yang boleh membuka isian beserta identitasnya, sesuai wilayahnya.
-const READERS: [Role; 2] = [Role::ManajerKegiatan, Role::Pengawas];
+/// Who may open responses including identities, within their regions.
+const READERS: [Role; 2] = [Role::CampaignManager, Role::Supervisor];
 
 pub fn router() -> OpenApiRouter<AppState> {
     OpenApiRouter::new()
@@ -45,10 +45,10 @@ pub fn router() -> OpenApiRouter<AppState> {
 #[derive(Deserialize, IntoParams)]
 pub struct ListQuery {
     status: Option<Status>,
-    /// Awalan kode wilayah.
+    /// Region code prefix.
     #[serde(default)]
     region: String,
-    /// Hanya dokumen dengan tanda mutu yang belum ditutup.
+    /// Only documents with open quality flags.
     #[serde(default)]
     flagged: bool,
     #[serde(default)]
@@ -65,7 +65,7 @@ pub struct DocumentRow {
     holder_name: Option<String>,
     #[schema(value_type = Option<String>, format = Date)]
     deadline: Option<Date>,
-    /// Hanya untuk pemeriksa.
+    /// For reviewers only.
     flags: Vec<Flag>,
 }
 
@@ -81,17 +81,17 @@ pub struct DocumentDetail {
     document: Document,
     unit: Option<Unit>,
     holder_name: Option<String>,
-    answers: Answers,
+    answers: DocumentAnswers,
     changes: Vec<StatusChange>,
     visits: Vec<Visit>,
-    /// Boleh mengisi saat ini.
+    /// May fill in right now.
     can_edit: bool,
-    /// Boleh memeriksa, sesuai peran dan wilayah.
+    /// May review, given role and region.
     can_review: bool,
-    /// Boleh membuka kembali dokumen final.
+    /// May reopen a final document.
     can_reopen: bool,
     notes: Vec<ReviewNote>,
-    /// Hanya untuk pemeriksa.
+    /// For reviewers only.
     flags: Vec<Flag>,
 }
 
@@ -139,7 +139,7 @@ pub async fn to_rows(
     })
 }
 
-/// Hak seseorang atas satu dokumen.
+/// A person's rights on one document.
 pub struct Access {
     pub document: Document,
     pub holder: bool,
@@ -149,9 +149,9 @@ pub struct Access {
 pub async fn open(state: &AppState, member: &Member, id: Uuid) -> Result<Access, ApiError> {
     let document = agora_response::get(&state.cx, id).await?;
     if document.org_id != member.0.org_id {
-        return Err(Error::NotFound("Dokumen").into());
+        return Err(Error::NotFound("The document").into());
     }
-    let holder = document.holder == Some(member.0.id) && member.0.has_role(Role::Petugas);
+    let holder = document.holder == Some(member.0.id) && member.0.has_role(Role::FieldWorker);
     let reach = agora_iam::reach(&state.cx, &member.0, &READERS, document.campaign_id).await;
     let reviewer = match reach {
         Ok(reach) => agora_iam::covers(&reach, &document.region_code),
@@ -200,7 +200,7 @@ async fn mine(
     member: Member,
     Query(query): Query<ListQuery>,
 ) -> Result<Json<DocumentRows>, ApiError> {
-    let actor = member.need(&[Role::Petugas])?;
+    let actor = member.need(&[Role::FieldWorker])?;
     let filter = DocumentFilter {
         holder: Some(actor.user_id),
         statuses: query.status.iter().map(|s| s.as_str()).collect(),
@@ -222,7 +222,7 @@ async fn detail(
 ) -> Result<Json<DocumentDetail>, ApiError> {
     let access = open(&state, &member, id).await?;
     let document = access.document;
-    // Pemeriksa membuka identitas orang lain, jadi pembukaannya dicatat.
+    // A reviewer reveals someone else's identity, so opening it is recorded.
     if !access.holder {
         let actor = Actor::from(&member.0);
         let detail = serde_json::json!({});
@@ -244,7 +244,7 @@ async fn detail(
         visits: agora_response::visits(&state.cx, id).await?,
         can_edit: access.holder && document.status.editable(),
         can_review: access.reviewer && !access.holder,
-        can_reopen: access.reviewer && member.0.has_role(Role::ManajerKegiatan),
+        can_reopen: access.reviewer && member.0.has_role(Role::CampaignManager),
         notes: agora_quality::notes(&state.cx, id).await?,
         flags: match access.reviewer {
             true => agora_quality::flags(&state.cx, &[id]).await?,
@@ -280,7 +280,7 @@ async fn history(
     ))
 }
 
-/// Hanya pemegang dokumen yang boleh mengubah isian.
+/// Only the holder of a document may change its answers.
 async fn holder(
     state: &AppState,
     member: &Member,
@@ -288,28 +288,28 @@ async fn holder(
 ) -> Result<(Document, Author), ApiError> {
     let access = open(state, member, id).await?;
     if !access.holder {
-        return Err(Error::Conflict("Dokumen ini sedang dipegang orang lain.".into()).into());
+        return Err(Error::Conflict("This document is held by someone else.".into()).into());
     }
     let stage = agora_campaign::find_stage(&state.cx, access.document.stage_id).await?;
     stage.require_running()?;
     let author = Author {
-        kind: AuthorKind::Petugas,
+        kind: AuthorKind::FieldWorker,
         id: member.0.id,
     };
     Ok((access.document, author))
 }
 
 #[utoipa::path(post, path = "/v1/responses/{id}/events", operation_id = "push_events",
-    params(("id" = Uuid, Path)), request_body = Kiriman, responses((status = 200, body = Diterima)))]
+    params(("id" = Uuid, Path)), request_body = Submission, responses((status = 200, body = Accepted)))]
 async fn push(
     State(state): State<AppState>,
     member: Member,
     Path(id): Path<Uuid>,
-    Json(body): Json<Kiriman>,
-) -> Result<Json<Diterima>, ApiError> {
+    Json(body): Json<Submission>,
+) -> Result<Json<Accepted>, ApiError> {
     let (_, author) = holder(&state, &member, id).await?;
     Ok(Json(
-        agora_response::push(&state.cx, id, author, &body.peristiwa).await?,
+        agora_response::push(&state.cx, id, author, &body.events).await?,
     ))
 }
 
@@ -396,9 +396,9 @@ async fn review(
     if !access.reviewer {
         return Err(ApiError::Forbidden);
     }
-    if access.document.status == Status::Final && !member.0.has_role(Role::ManajerKegiatan) {
+    if access.document.status == Status::Final && !member.0.has_role(Role::CampaignManager) {
         return Err(Error::Conflict(
-            "Dokumen final hanya bisa dibuka kembali oleh manajer kegiatan.".into(),
+            "A final document can only be reopened by a campaign manager.".into(),
         )
         .into());
     }
@@ -407,7 +407,7 @@ async fn review(
     Ok(StatusCode::NO_CONTENT)
 }
 
-/// Menugaskan ulang kasus tanpa respons.
+/// Reassigns a non-response case.
 #[utoipa::path(post, path = "/v1/responses/{id}/reopen", operation_id = "reopen_response",
     params(("id" = Uuid, Path)), request_body = Reason, responses((status = 204)))]
 async fn reopen(
@@ -420,14 +420,14 @@ async fn reopen(
         return Err(ApiError::Forbidden);
     }
     let author = Author {
-        kind: AuthorKind::Pengawas,
+        kind: AuthorKind::Supervisor,
         id: member.0.id,
     };
-    agora_response::change_status(&state.cx, id, author, Status::Ditugaskan, &body.reason).await?;
+    agora_response::change_status(&state.cx, id, author, Status::Assigned, &body.reason).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
-/// Mengajukan penggantian unit sampel yang tidak bisa didata.
+/// Requests a replacement for a sample unit that cannot be enumerated.
 #[utoipa::path(post, path = "/v1/responses/{id}/replacement", operation_id = "request_replacement",
     params(("id" = Uuid, Path)), request_body = Reason, responses((status = 204)))]
 async fn replace(
@@ -439,7 +439,7 @@ async fn replace(
     let document = open(&state, &member, id).await?.document;
     let draw = agora_sample::stage_draw(&state.cx, document.stage_id).await?;
     let (Some(draw), Some(unit)) = (draw, document.unit_id) else {
-        return Err(Error::Conflict("Dokumen ini bukan bagian dari sampel.".into()).into());
+        return Err(Error::Conflict("This document is not part of the sample.".into()).into());
     };
     let actor = Actor::from(&member.0);
     agora_sample::request_replacement(&state.cx, actor, draw, unit, &body.reason).await?;

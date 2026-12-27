@@ -1,4 +1,4 @@
-//! `/v1/forms`: draf, versi, dan penerbitan kuesioner oleh perancang.
+//! `/v1/forms`: drafts, versions, and publishing of questionnaires by designers.
 
 use agora_iam::User;
 use agora_questionnaire::{

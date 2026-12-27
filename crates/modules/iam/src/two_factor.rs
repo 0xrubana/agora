@@ -1,4 +1,4 @@
-//! Autentikasi dua faktor dengan aplikasi autentikator (TOTP, RFC 6238).
+//! Two-factor authentication with an authenticator app (TOTP, RFC 6238).
 
 use data_encoding::BASE32_NOPAD;
 use hmac::{Hmac, KeyInit, Mac};
@@ -17,9 +17,9 @@ const RECOVERY_CODES: usize = 8;
 
 #[derive(Debug, Serialize, ToSchema)]
 pub struct Enrollment {
-    /// Untuk diketik bila kode QR tidak bisa dipindai.
+    /// To be typed when the QR code cannot be scanned.
     pub secret: String,
-    /// Alamat `otpauth://` untuk kode QR.
+    /// The `otpauth://` address for the QR code.
     pub uri: String,
 }
 
@@ -33,7 +33,7 @@ fn code_at(secret: &[u8], step: i64) -> Result<String> {
     Ok(format!("{number:06}"))
 }
 
-/// Langkah waktu yang cocok, dengan toleransi jam satu langkah ke dua arah.
+/// The matching time step, tolerating one step of clock drift either way.
 fn matching_step(secret: &[u8], code: &str, now: i64, last: i64) -> Result<Option<i64>> {
     for step in [now / PERIOD - 1, now / PERIOD, now / PERIOD + 1] {
         if step > last && code_at(secret, step)? == code {
@@ -47,7 +47,7 @@ fn attempts_key(user: Uuid) -> String {
     format!("2fa:{user}")
 }
 
-/// Memeriksa kode autentikator atau kode pemulihan, dan menandainya terpakai.
+/// Checks an authenticator or recovery code and marks it as used.
 async fn use_code(cx: &Cx, user: Uuid, code: &str) -> Result<bool> {
     let code: String = code
         .chars()
@@ -61,7 +61,7 @@ async fn use_code(cx: &Cx, user: Uuid, code: &str) -> Result<bool> {
     .fetch_one(&cx.db)
     .await?;
     let Some(sealed) = row.totp_secret else {
-        return conflict("Mulai pendaftaran autentikasi dua faktor dulu.");
+        return conflict("Start two-factor enrolment first.");
     };
     let secret = cx.vault.open(user.as_bytes(), &sealed)?;
     let now = OffsetDateTime::now_utc().unix_timestamp();
@@ -94,7 +94,7 @@ async fn require_code(cx: &Cx, user: Uuid, code: &str) -> Result<()> {
         .await
         .map_err(limited)?;
     if !use_code(cx, user, code).await? {
-        return invalid("Kode salah atau sudah kedaluwarsa. Coba kode terbaru.");
+        return invalid("The code is wrong or has expired. Try the latest code.");
     }
     clear_attempts(&cx.db, &attempts_key(user))
         .await
@@ -112,7 +112,7 @@ pub async fn begin_two_factor(cx: &Cx, user: &User) -> Result<Enrollment> {
     .execute(&cx.db)
     .await?;
     if done.rows_affected() == 0 {
-        return conflict("Autentikasi dua faktor sudah aktif.");
+        return conflict("Two-factor authentication is already active.");
     }
     let label: String = user
         .email
@@ -130,8 +130,8 @@ pub async fn begin_two_factor(cx: &Cx, user: &User) -> Result<Enrollment> {
     })
 }
 
-/// Mengaktifkan setelah kode pertama cocok. Mengembalikan kode pemulihan, yang hanya tampil
-/// sekali. Sesi lain diakhiri.
+/// Activates once the first code matches. Returns the recovery codes, which are shown only once.
+/// Other sessions end.
 pub async fn enable_two_factor(
     cx: &Cx,
     user: &User,
@@ -155,7 +155,7 @@ pub async fn enable_two_factor(
     .execute(&mut *tx)
     .await?;
     if done.rows_affected() == 0 {
-        return conflict("Autentikasi dua faktor sudah aktif.");
+        return conflict("Two-factor authentication is already active.");
     }
     sqlx::query!("DELETE FROM iam.recovery_code WHERE user_id = $1", user.id)
         .execute(&mut *tx)
@@ -181,7 +181,7 @@ pub async fn enable_two_factor(
         .collect())
 }
 
-/// Langkah kedua saat masuk.
+/// The second step of signing in.
 pub async fn verify_two_factor(cx: &Cx, user: &User, token: &str, code: &str) -> Result<()> {
     require_code(cx, user.id, code).await?;
     sqlx::query!(
@@ -210,7 +210,7 @@ pub async fn disable_two_factor(cx: &Cx, user: &User, code: &str) -> Result<()> 
 
 #[derive(Clone, Debug, Serialize, serde::Deserialize, ToSchema)]
 pub struct OrgSettings {
-    /// Semua akun internal wajib memakai autentikasi dua faktor.
+    /// Every internal account must use two-factor authentication.
     pub require_two_factor: bool,
 }
 
@@ -239,9 +239,9 @@ pub async fn set_org_settings(cx: &Cx, org: Uuid, settings: &OrgSettings) -> Res
 mod tests {
     use super::*;
 
-    /// Nilai uji dari RFC 6238, lampiran B, enam angka terakhir.
+    /// Test values from RFC 6238, appendix B, last six digits.
     #[test]
-    fn sesuai_rfc_6238() {
+    fn matches_rfc_6238() {
         let secret = b"12345678901234567890";
         for (time, code) in [
             (59, "287082"),

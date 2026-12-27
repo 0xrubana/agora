@@ -1,6 +1,6 @@
 [package]
 name = "agora-questionnaire"
-description = "M04 Kuesioner: penyimpanan, versi, dan penerbitan"
+description = "M04 Questionnaire: storage, versions, and publishing"
 version.workspace = true
 edition.workspace = true
 publish.workspace = true

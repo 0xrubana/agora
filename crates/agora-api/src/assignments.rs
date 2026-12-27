@@ -1,4 +1,4 @@
-//! `/v1/stages/{id}/assignments`: pembagian unit ke petugas.
+//! `/v1/stages/{id}/assignments`: assigning units to field workers.
 
 use agora_assignment::AssignmentStatus;
 use agora_iam::{Error, Role};
@@ -15,7 +15,7 @@ use time::Date;
 
 use crate::{AppState, auth::Member, error::ApiError};
 
-const ASSIGNERS: [Role; 2] = [Role::ManajerKegiatan, Role::Pengawas];
+const ASSIGNERS: [Role; 2] = [Role::CampaignManager, Role::Supervisor];
 
 pub fn router() -> OpenApiRouter<AppState> {
     OpenApiRouter::new()
@@ -25,7 +25,7 @@ pub fn router() -> OpenApiRouter<AppState> {
 
 #[derive(Deserialize, IntoParams)]
 pub struct RegionQuery {
-    /// Awalan kode wilayah.
+    /// Region code prefix.
     #[serde(default)]
     region: String,
 }
@@ -33,12 +33,14 @@ pub struct RegionQuery {
 #[derive(Deserialize, ToSchema)]
 #[serde(tag = "mode", rename_all = "snake_case")]
 pub enum AssignMode {
-    /// Dibagi rata menurut beban dan kedekatan wilayah.
-    Otomatis,
-    /// Kolom `unit` dan `petugas`.
+    /// Split evenly by workload and region proximity.
+    #[serde(rename = "otomatis")]
+    Automatic,
+    /// Columns `unit` and `petugas`.
     Csv { csv: String },
-    /// Semua unit yang belum dibagi di satu wilayah.
-    Wilayah { region: String, to: Uuid },
+    /// Every unassigned unit in one region.
+    #[serde(rename = "wilayah")]
+    Region { region: String, to: Uuid },
 }
 
 #[derive(Deserialize, ToSchema)]
@@ -91,18 +93,18 @@ async fn assign(
     let mut units = crate::stage_units(&state, &stage, &reach).await?;
     let cx = &state.cx;
     let assigned = match body.mode {
-        AssignMode::Otomatis => {
+        AssignMode::Automatic => {
             agora_assignment::assign_auto(cx, actor, &stage, &units, body.deadline).await?
         }
         AssignMode::Csv { csv } => {
             agora_assignment::assign_csv(cx, actor, &stage, &units, &csv, body.deadline).await?
         }
-        AssignMode::Wilayah { region, to } => {
+        AssignMode::Region { region, to } => {
             let held = agora_response::holders(cx, id, &units).await?;
             units.retain(|u| u.region_code.starts_with(&region) && !held.contains_key(&u.id));
             if units.is_empty() {
                 return Err(Error::Conflict(
-                    "Tidak ada unit yang belum dibagi di wilayah ini.".into(),
+                    "There are no unassigned units in this region.".into(),
                 )
                 .into());
             }
@@ -112,7 +114,7 @@ async fn assign(
     Ok(Json(Assigned { assigned }))
 }
 
-/// Memindahkan semua tugas yang belum selesai ke petugas lain.
+/// Moves all unfinished tasks to another worker.
 #[utoipa::path(post, path = "/v1/stages/{id}/assignments/transfer", operation_id = "transfer_assignments",
     params(("id" = Uuid, Path)), request_body = Transfer, responses((status = 200, body = Assigned)))]
 async fn transfer(
@@ -129,7 +131,7 @@ async fn transfer(
         .any(|(_, region)| !agora_iam::covers(&reach, region))
     {
         return Err(Error::Conflict(
-            "Sebagian tugas petugas ini di luar wilayah Anda. Minta manajer kegiatan memindahkannya.".into(),
+            "Some of this worker's tasks are outside your region. Ask the campaign manager to move them.".into(),
         )
         .into());
     }

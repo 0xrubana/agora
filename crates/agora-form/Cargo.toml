@@ -1,6 +1,6 @@
 [package]
 name = "agora-form"
-description = "Mesin kuesioner AGORA (M04), tanpa I/O, untuk native dan WASM"
+description = "The AGORA questionnaire engine (M04), without I/O, for native and WASM"
 version.workspace = true
 edition.workspace = true
 publish.workspace = true

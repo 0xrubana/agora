@@ -1,7 +1,7 @@
-//! M13 Pemeriksaan dan mutu: persetujuan, pengembalian, wawancara ulang, deteksi anomali.
+//! M13 Review and quality: approval, returns, re-interviews, anomaly detection.
 //!
-//! Modul lain hanya boleh memanggil antarmuka publik crate ini, bukan tabelnya.
-//! Tanda mutu adalah bahan pemeriksaan bagi pengawas, bukan dasar sanksi otomatis.
+//! Other modules may only call this crate's public interface, never its tables. Quality flags are
+//! input for the supervisor's review, not grounds for automatic sanctions.
 
 mod repeat;
 
@@ -10,7 +10,7 @@ pub use repeat::{
 };
 
 use agora_campaign::Thresholds;
-use agora_form::{Isian, Pesan, Sel, Tipe};
+use agora_form::{Answers, CellValue, DataType, Message};
 use agora_iam::common::{Result, invalid, paragraph};
 use agora_iam::{Actor, Cx, Error, text_enum};
 use agora_listing::distance_m;
@@ -20,16 +20,16 @@ use time::OffsetDateTime;
 use utoipa::ToSchema;
 use uuid::Uuid;
 
-/// Bagian jawaban "tidak tahu" dan sejenisnya yang dianggap terlalu banyak.
+/// Share of "don't know" and similar answers considered too high.
 const UNKNOWN_LIMIT: f64 = 0.3;
 
-text_enum!(Decision { Disetujui = "disetujui", Dikembalikan = "dikembalikan" });
+text_enum!(Decision { Approved = "disetujui", Returned = "dikembalikan" });
 text_enum!(FlagKind {
     Rule = "rule",
-    Jarak = "jarak",
-    Cepat = "cepat",
-    TidakTahu = "tidak_tahu",
-    UlangBerbeda = "ulang_berbeda",
+    FarAway = "jarak",
+    TooFast = "cepat",
+    DontKnow = "tidak_tahu",
+    RepeatDiffers = "ulang_berbeda",
 });
 
 #[derive(Debug, Deserialize, ToSchema)]
@@ -86,29 +86,36 @@ async fn flag(cx: &Cx, doc: &Document, kind: FlagKind, detail: &str) -> Result<(
     Ok(())
 }
 
-/// Jawaban lokasi pertama di luar roster.
-fn location(form: &agora_form::Form, cells: &[Vec<Sel>]) -> Option<(f64, f64)> {
-    let variables = form.model.variabel.iter().zip(cells);
+/// First location answer outside any roster.
+fn location(form: &agora_form::Form, cells: &[Vec<CellValue>]) -> Option<(f64, f64)> {
+    let variables = form.model.variables.iter().zip(cells);
     variables
-        .filter(|(v, _)| v.tipe == Tipe::Lokasi && v.roster.is_none())
+        .filter(|(v, _)| v.data_type == DataType::Location && v.roster.is_none())
         .find_map(|(_, cells)| match cells.first()? {
-            Sel::Lain(value) => Some((value["lintang"].as_f64()?, value["bujur"].as_f64()?)),
+            CellValue::Other(value) => {
+                Some((value["latitude"].as_f64()?, value["longitude"].as_f64()?))
+            }
             _ => None,
         })
 }
 
-/// Bagian jawaban berstatus khusus dari semua jawaban.
-fn unknown_share(cells: &[Vec<Sel>]) -> (usize, f64) {
-    let count = |f: fn(&Sel) -> bool| cells.iter().flatten().filter(|c| f(c)).count();
-    let unknown = count(|c| matches!(c, Sel::Status(_)));
-    let answered = count(|c| !matches!(c, Sel::Kosong | Sel::TidakBerlaku));
+/// Share of answers with a special status among all answers.
+fn unknown_share(cells: &[Vec<CellValue>]) -> (usize, f64) {
+    let count = |f: fn(&CellValue) -> bool| cells.iter().flatten().filter(|c| f(c)).count();
+    let unknown = count(|c| matches!(c, CellValue::Status(_)));
+    let answered = count(|c| !matches!(c, CellValue::Empty | CellValue::NotApplicable));
     (unknown, unknown as f64 / answered.max(1) as f64)
 }
 
-/// Dijalankan setelah dokumen diterima. `messages` adalah rule "di server" yang berbunyi.
-pub async fn inspect(cx: &Cx, id: Uuid, messages: &[Pesan], thresholds: &Thresholds) -> Result<()> {
+/// Runs after a document is accepted. `messages` are the triggered "di server" rules.
+pub async fn inspect(
+    cx: &Cx,
+    id: Uuid,
+    messages: &[Message],
+    thresholds: &Thresholds,
+) -> Result<()> {
     let doc = agora_response::get(cx, id).await?;
-    // Kiriman ulang setelah dikembalikan dinilai dari awal.
+    // A resubmission after being returned is assessed from scratch.
     sqlx::query!(
         "UPDATE quality.quality_flag SET closed_at = now() WHERE response_id = $1 AND closed_at IS NULL",
         id
@@ -125,39 +132,39 @@ pub async fn inspect(cx: &Cx, id: Uuid, messages: &[Pesan], thresholds: &Thresho
         return compare(cx, &doc).await;
     }
     let form = agora_questionnaire::compiled(&cx.db, doc.form_id, doc.form_version).await?;
-    // Pesan rule bisa memuat nama responden, jadi yang disimpan hanya nomor dan letaknya.
+    // Rule messages may contain the respondent's name, so only the number and position are stored.
     for message in messages {
         let place = form
             .form
             .model
-            .variabel
+            .variables
             .iter()
-            .find(|v| v.id == message.pada);
-        let label = place.and_then(|v| v.label.get(&form.form.model.bahasa));
+            .find(|v| v.id == message.anchor);
+        let label = place.and_then(|v| v.label.get(&form.form.model.language));
         let detail = format!("{}: {}", message.rule, label.map_or("", String::as_str));
         flag(cx, &doc, FlagKind::Rule, &detail).await?;
     }
-    let isian: Isian = agora_response::answers(cx, &doc).await?.isian;
-    let cells = agora_form::sel(&form.form, &isian);
+    let answers: Answers = agora_response::answers(cx, &doc).await?.answers;
+    let cells = agora_form::cells(&form.form, &answers);
     if let (Some(unit), Some(here)) = (doc.unit_id, location(&form.form, &cells)) {
         let unit = agora_listing::get_unit(cx, unit).await?;
         let distance = unit.identity.point().map(|there| distance_m(here, there));
         if let Some(far) = distance.filter(|m| *m > thresholds.distance_m) {
             let detail = format!("{far:.0} m dari titik unit");
-            flag(cx, &doc, FlagKind::Jarak, &detail).await?;
+            flag(cx, &doc, FlagKind::FarAway, &detail).await?;
         }
     }
     let (count, share) = unknown_share(&cells);
     if count >= 3 && share > UNKNOWN_LIMIT {
         let detail = format!("{:.0}% jawaban berupa status khusus", share * 100.0);
-        flag(cx, &doc, FlagKind::TidakTahu, &detail).await?;
+        flag(cx, &doc, FlagKind::DontKnow, &detail).await?;
     }
     let limit = agora_response::fast_limit(cx, &doc, thresholds.fast_percentile / 100.0).await?;
     if limit.is_some_and(|l| f64::from(doc.active_seconds) < l) {
         let minutes = f64::from(doc.active_seconds) / 60.0;
         let detail =
             format!("Diisi dalam {minutes:.1} menit, lebih cepat dari hampir semua dokumen lain");
-        flag(cx, &doc, FlagKind::Cepat, &detail).await?;
+        flag(cx, &doc, FlagKind::TooFast, &detail).await?;
     }
     Ok(())
 }
@@ -173,7 +180,7 @@ pub async fn flags(cx: &Cx, responses: &[Uuid]) -> Result<Vec<Flag>> {
     .await?)
 }
 
-/// Dokumen yang masih punya tanda terbuka di satu tahap.
+/// Documents in one stage that still have open flags.
 pub async fn flagged(cx: &Cx, stage: Uuid) -> Result<Vec<Uuid>> {
     Ok(sqlx::query_scalar!(
         "SELECT DISTINCT response_id FROM quality.quality_flag
@@ -207,17 +214,17 @@ pub async fn notes(cx: &Cx, response: Uuid) -> Result<Vec<ReviewNote>> {
         .collect()
 }
 
-/// Menyetujui atau mengembalikan. Pemegang dokumen tidak boleh memeriksa isiannya sendiri.
+/// Approves or returns. The holder of a document must not review their own work.
 pub async fn review(cx: &Cx, actor: Actor, doc: &Document, input: ReviewInput) -> Result<Document> {
     if doc.holder == Some(actor.user_id) {
         return Err(Error::Conflict(
-            "Dokumen harus diperiksa orang lain, bukan pengisinya.".into(),
+            "A document must be reviewed by someone other than the person who filled it in.".into(),
         ));
     }
-    let note = paragraph(&input.note, "Catatan", 2000)?;
-    let returned = input.decision == Decision::Dikembalikan;
+    let note = paragraph(&input.note, "Notes", 2000)?;
+    let returned = input.decision == Decision::Returned;
     if returned && note.is_empty() && input.notes.is_empty() {
-        return invalid("Tulis catatan tentang apa yang perlu diperbaiki.");
+        return invalid("Write a note about what needs to be fixed.");
     }
     let form = agora_questionnaire::compiled(&cx.db, doc.form_id, doc.form_version).await?;
     let mut sealed = vec![];
@@ -225,13 +232,13 @@ pub async fn review(cx: &Cx, actor: Actor, doc: &Document, input: ReviewInput) -
         if !form
             .form
             .model
-            .variabel
+            .variables
             .iter()
             .any(|v| v.id == n.variable_id)
         {
-            return invalid("Catatan menunjuk pertanyaan yang tidak ada.");
+            return invalid("A note points to a question that does not exist.");
         }
-        let text = paragraph(&n.text, "Catatan", 1000)?;
+        let text = paragraph(&n.text, "Notes", 1000)?;
         if text.is_empty() {
             continue;
         }
@@ -239,13 +246,13 @@ pub async fn review(cx: &Cx, actor: Actor, doc: &Document, input: ReviewInput) -
         sealed.push((id, n, cx.vault.seal_json(id.as_bytes(), &text)?));
     }
     let author = Author {
-        kind: AuthorKind::Pengawas,
+        kind: AuthorKind::Supervisor,
         id: actor.user_id,
     };
     let to = if returned {
-        Status::Dikembalikan
+        Status::Returned
     } else {
-        Status::Disetujui
+        Status::Approved
     };
     let doc = agora_response::change_status(cx, doc.id, author, to, &note).await?;
     let mut tx = cx.db.begin().await?;

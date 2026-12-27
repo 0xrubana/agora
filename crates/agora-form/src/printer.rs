@@ -1,17 +1,18 @@
-//! Menulis kuesioner kembali ke bentuk teks. Komentar tidak ikut, karena tidak disimpan di JSON.
+//! Writes a questionnaire back to its text form. Comments are lost because JSON does not store
+//! them.
 
 use std::fmt::Write;
 
-use crate::diag::Tingkat;
+use crate::diag::Level;
 use crate::expr::quote;
 use crate::model::*;
 
-pub fn print(form: &Kuesioner) -> String {
+pub fn print(form: &Questionnaire) -> String {
     let mut out = String::new();
     let p = Printer {
-        language: &form.bahasa,
+        language: &form.language,
     };
-    // Menulis ke String tidak pernah gagal.
+    // Writing to a String never fails.
     let _ = p.form(&mut out, form);
     out
 }
@@ -21,21 +22,21 @@ struct Printer<'a> {
 }
 
 impl Printer<'_> {
-    fn text(&self, text: &Teks) -> String {
+    fn text(&self, text: &Text) -> String {
         quote(text.get(self.language).map_or("", String::as_str))
     }
 
-    fn form(&self, out: &mut String, form: &Kuesioner) -> std::fmt::Result {
-        writeln!(out, "kuesioner {} versi {} {{", form.kode, form.versi)?;
-        writeln!(out, "  bahasa {}", form.bahasa)?;
-        if !form.judul.is_empty() {
-            writeln!(out, "  judul {}", self.text(&form.judul))?;
+    fn form(&self, out: &mut String, form: &Questionnaire) -> std::fmt::Result {
+        writeln!(out, "kuesioner {} versi {} {{", form.code, form.version)?;
+        writeln!(out, "  bahasa {}", form.language)?;
+        if !form.title.is_empty() {
+            writeln!(out, "  judul {}", self.text(&form.title))?;
         }
         writeln!(out, "\n  variabel {{")?;
-        for list in &form.daftar_kode {
-            write!(out, "    kode {} {{", list.kode)?;
-            for choice in &list.pilihan {
-                write!(out, " {} {}", choice.kode, self.text(&choice.label))?;
+        for list in &form.code_lists {
+            write!(out, "    kode {} {{", list.code)?;
+            for choice in &list.options {
+                write!(out, " {} {}", choice.code, self.text(&choice.label))?;
             }
             writeln!(out, " }}")?;
         }
@@ -43,29 +44,29 @@ impl Printer<'_> {
             writeln!(
                 out,
                 "    status {} {}",
-                status.kode,
+                status.code,
                 self.text(&status.label)
             )?;
         }
         let mut open: Option<&str> = None;
-        for variable in &form.variabel {
+        for variable in &form.variables {
             let roster = variable.roster.as_deref();
             if roster != open {
                 if open.is_some() {
                     writeln!(out, "    }}")?;
                 }
-                if let Some(roster) = form.roster.iter().find(|r| Some(r.kode.as_str()) == roster) {
+                if let Some(roster) = form.roster.iter().find(|r| Some(r.code.as_str()) == roster) {
                     let label = self.text(&roster.label);
                     write!(
                         out,
                         "    roster {} {label} label {}",
-                        roster.kode, roster.label_baris
+                        roster.code, roster.row_label
                     )?;
-                    if roster.id != format!("r_{}", roster.kode) {
+                    if roster.id != format!("r_{}", roster.code) {
                         write!(out, " id {}", roster.id)?;
                     }
                     writeln!(out, " {{")?;
-                    if let Some(concept) = &roster.konsep {
+                    if let Some(concept) = &roster.concept {
                         writeln!(out, "      konsep {}", self.text(concept))?;
                     }
                 }
@@ -78,10 +79,10 @@ impl Printer<'_> {
             writeln!(out, "    }}")?;
         }
         writeln!(out, "  }}")?;
-        for block in &form.blok {
+        for block in &form.blocks {
             self.block(out, block)?;
         }
-        let mut rules = form.rule.iter().peekable();
+        let mut rules = form.rules.iter().peekable();
         while let Some(first) = rules.next() {
             match &first.roster {
                 Some(roster) => writeln!(out, "\n  rule untuk {roster} {{")?,
@@ -93,77 +94,77 @@ impl Printer<'_> {
             }
             writeln!(out, "  }}")?;
         }
-        for test in &form.uji {
+        for test in &form.scenarios {
             self.test(out, test)?;
         }
         writeln!(out, "}}")
     }
 
-    fn variable(&self, out: &mut String, indent: &str, v: &Variabel) -> std::fmt::Result {
-        write!(out, "{indent}{} {}", v.kode, v.tipe.nama())?;
-        match &v.tipe {
-            Tipe::Pilihan { daftar_kode } | Tipe::PilihanGanda { daftar_kode } => {
-                write!(out, " {daftar_kode}")?;
+    fn variable(&self, out: &mut String, indent: &str, v: &Variable) -> std::fmt::Result {
+        write!(out, "{indent}{} {}", v.code, v.data_type.name())?;
+        match &v.data_type {
+            DataType::Choice { code_list } | DataType::MultipleChoice { code_list } => {
+                write!(out, " {code_list}")?;
             }
-            Tipe::Rujukan {
-                ke,
-                saring,
-                kecuali_diri,
+            DataType::Reference {
+                to_roster,
+                filter,
+                exclude_self,
             } => {
-                write!(out, " ke {ke}")?;
-                if let Some(filter) = saring {
+                write!(out, " ke {to_roster}")?;
+                if let Some(filter) = filter {
                     write!(out, " di mana {filter}")?;
                 }
-                if *kecuali_diri {
+                if *exclude_self {
                     write!(out, " kecuali diri sendiri")?;
                 }
             }
             _ => {}
         }
-        if let Some(unit) = &v.satuan {
+        if let Some(unit) = &v.unit {
             write!(out, " satuan {}", quote(unit))?;
         }
         if !v.label.is_empty() {
             write!(out, " {}", self.text(&v.label))?;
         }
-        match v.kerahasiaan {
-            Some(Kerahasiaan::Umum) => write!(out, " umum")?,
-            Some(Kerahasiaan::Terbatas) => write!(out, " terbatas")?,
-            Some(Kerahasiaan::Rahasia) => write!(out, " rahasia")?,
+        match v.confidentiality {
+            Some(Confidentiality::Public) => write!(out, " umum")?,
+            Some(Confidentiality::Restricted) => write!(out, " terbatas")?,
+            Some(Confidentiality::Confidential) => write!(out, " rahasia")?,
             None => {}
         }
-        if !v.status_khusus.is_empty() {
-            write!(out, " boleh {}", v.status_khusus.join(", "))?;
+        if !v.special_statuses.is_empty() {
+            write!(out, " boleh {}", v.special_statuses.join(", "))?;
         }
-        if v.id != format!("v_{}", v.kode) {
+        if v.id != format!("v_{}", v.code) {
             write!(out, " id {}", v.id)?;
         }
-        if let Some(concept) = &v.konsep {
+        if let Some(concept) = &v.concept {
             write!(out, "\n{indent}  konsep {}", self.text(concept))?;
         }
-        if let Some(formula) = &v.rumus {
+        if let Some(formula) = &v.formula {
             write!(out, "\n{indent}  = {formula}")?;
         }
         writeln!(out)
     }
 
-    fn block(&self, out: &mut String, block: &Blok) -> std::fmt::Result {
-        write!(out, "\n  blok {} {}", block.kode, self.text(&block.judul))?;
-        match (&block.roster, block.cara) {
-            (Some(roster), Some(Cara::DaftarBaris)) => write!(out, " daftar {roster}")?,
+    fn block(&self, out: &mut String, block: &Block) -> std::fmt::Result {
+        write!(out, "\n  blok {} {}", block.code, self.text(&block.title))?;
+        match (&block.roster, block.block_mode) {
+            (Some(roster), Some(BlockMode::ListRows)) => write!(out, " daftar {roster}")?,
             (Some(roster), _) => write!(out, " untuk setiap {roster}")?,
             _ => {}
         }
         writeln!(out, " {{")?;
-        for q in &block.pertanyaan {
-            write!(out, "    {} {}", q.variabel, self.text(&q.teks.wawancara))?;
-            if q.wajib {
+        for q in &block.questions {
+            write!(out, "    {} {}", q.variable, self.text(&q.text.interview))?;
+            if q.required {
                 write!(out, " wajib")?;
             }
-            if let Some(cond) = &q.tampil_bila {
+            if let Some(cond) = &q.visible_if {
                 write!(out, " jika {cond}")?;
             }
-            if let Some(own) = &q.teks.mandiri {
+            if let Some(own) = &q.text.self_completion {
                 write!(out, "\n      mandiri {}", self.text(own))?;
             }
             writeln!(out)?;
@@ -172,48 +173,48 @@ impl Printer<'_> {
     }
 
     fn rule(&self, out: &mut String, rule: &Rule) -> std::fmt::Result {
-        let level = match rule.tingkat {
-            Tingkat::Galat => "galat",
-            Tingkat::Peringatan => "peringatan",
-            Tingkat::Info => "info",
+        let level = match rule.level {
+            Level::Error => "galat",
+            Level::Warning => "peringatan",
+            Level::Info => "info",
         };
-        let time = match rule.waktu {
-            Waktu::Mengisi => "saat mengisi",
-            Waktu::Kirim => "saat kirim",
-            Waktu::Server => "di server",
+        let time = match rule.when {
+            RuleTiming::Filling => "saat mengisi",
+            RuleTiming::Submit => "saat kirim",
+            RuleTiming::Server => "di server",
         };
         write!(
             out,
             "    {} {level} {}\n      pada {} {time}",
-            rule.kode, rule.bila, rule.pada
+            rule.code, rule.condition, rule.anchor
         )?;
-        if rule.minta_alasan {
+        if rule.ask_reason {
             write!(out, " minta alasan")?;
         }
-        write!(out, "\n      {}", self.text(&rule.pesan))?;
-        if let Some(name) = &rule.nama {
+        write!(out, "\n      {}", self.text(&rule.message))?;
+        if let Some(name) = &rule.name {
             write!(out, "\n      nama {}", quote(name))?;
         }
         writeln!(out)
     }
 
-    fn test(&self, out: &mut String, test: &Uji) -> std::fmt::Result {
-        writeln!(out, "\n  uji {} {{", quote(&test.nama))?;
-        for fill in &test.isi {
+    fn test(&self, out: &mut String, test: &Scenario) -> std::fmt::Result {
+        writeln!(out, "\n  uji {} {{", quote(&test.name))?;
+        for fill in &test.fills {
             write!(out, "    isi ")?;
-            if let Some(row) = &fill.baris {
+            if let Some(row) = &fill.row {
                 write!(out, "{} ", row_text(row))?;
             }
             let values: Vec<String> = fill
-                .nilai
+                .values
                 .iter()
                 .map(|(name, value)| format!("{name} {}", value_text(value)))
                 .collect();
             writeln!(out, "{{ {} }}", values.join(", "))?;
         }
-        for expected in &test.harap {
-            write!(out, "    harap {}", expectation_text(&expected.hal))?;
-            if let Some(row) = &expected.baris {
+        for expected in &test.expect {
+            write!(out, "    harap {}", expectation_text(&expected.expected))?;
+            if let Some(row) = &expected.row {
                 write!(out, " pada {}", row_text(row))?;
             }
             writeln!(out)?;
@@ -222,35 +223,39 @@ impl Printer<'_> {
     }
 }
 
-pub fn row_text(row: &Baris) -> String {
-    format!("{}[{}]", row.roster, row.urutan)
+pub fn row_text(row: &Row) -> String {
+    format!("{}[{}]", row.roster, row.index)
 }
 
-pub fn value_text(value: &NilaiUji) -> String {
+pub fn value_text(value: &ScenarioValue) -> String {
     match value {
-        NilaiUji::Angka(n) => n.to_string(),
-        NilaiUji::Teks(text) => quote(text),
-        NilaiUji::Ganda(codes) => {
+        ScenarioValue::Number(n) => n.to_string(),
+        ScenarioValue::Text(text) => quote(text),
+        ScenarioValue::Multi(codes) => {
             let codes: Vec<String> = codes.iter().map(i64::to_string).collect();
             format!("[{}]", codes.join(", "))
         }
-        NilaiUji::Status(status) => status.clone(),
-        NilaiUji::Baris(row) => row_text(row),
+        ScenarioValue::Status(status) => status.clone(),
+        ScenarioValue::Row(row) => row_text(row),
     }
 }
 
-fn expectation_text(expected: &HalHarap) -> String {
+fn expectation_text(expected: &Expected) -> String {
     match expected {
-        HalHarap::Rule { kode, muncul: true } => kode.clone(),
-        HalHarap::Rule { kode, .. } => format!("tanpa {kode}"),
-        HalHarap::Pertanyaan {
-            variabel,
-            tampil: true,
-        } => format!("tampil {variabel}"),
-        HalHarap::Pertanyaan { variabel, .. } => format!("sembunyi {variabel}"),
-        HalHarap::Nilai { variabel, sama } => format!(
-            "{variabel} = {}",
-            sama.as_ref()
+        Expected::Rule {
+            code,
+            triggered: true,
+        } => code.clone(),
+        Expected::Rule { code, .. } => format!("tanpa {code}"),
+        Expected::Question {
+            variable,
+            visible: true,
+        } => format!("tampil {variable}"),
+        Expected::Question { variable, .. } => format!("sembunyi {variable}"),
+        Expected::Value { variable, equals } => format!(
+            "{variable} = {}",
+            equals
+                .as_ref()
                 .map_or("belum_diketahui".to_owned(), value_text)
         ),
     }

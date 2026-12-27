@@ -1,4 +1,4 @@
-//! Stata .dta versi 118 (Stata 14 ke atas), UTF-8.
+//! Stata .dta version 118 (Stata 14 and later), UTF-8.
 
 use crate::table::{Cell, Table, clip, short_names};
 
@@ -71,7 +71,7 @@ pub fn write(table: &Table) -> Vec<u8> {
         padded(&format, 57)
     });
     section(&mut out, "formats", formats.collect());
-    // Daftar label memakai nama variabelnya sendiri.
+    // Label lists use the name of their own variable.
     let labelled = || table.columns.iter().zip(&names);
     let used = labelled().flat_map(|(c, n)| padded(if c.codes.is_empty() { "" } else { n }, 129));
     section(&mut out, "value_label_names", used.collect());

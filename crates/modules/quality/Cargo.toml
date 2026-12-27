@@ -1,6 +1,6 @@
 [package]
 name = "agora-quality"
-description = "M13 Pemeriksaan dan mutu: persetujuan, pengembalian, wawancara ulang, anomali"
+description = "M13 Review and quality: approval, returns, re-interviews, anomalies"
 version.workspace = true
 edition.workspace = true
 publish.workspace = true

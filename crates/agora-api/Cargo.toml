@@ -1,6 +1,6 @@
 [package]
 name = "agora-api"
-description = "Rute Axum dan perakitan modul"
+description = "Axum routes and module assembly"
 version.workspace = true
 edition.workspace = true
 publish.workspace = true

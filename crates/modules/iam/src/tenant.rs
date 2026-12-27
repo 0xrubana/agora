@@ -1,8 +1,8 @@
-//! Organisasi yang sedang dilayani, diteruskan ke Row-Level Security PostgreSQL.
+//! The organisation being served, passed on to PostgreSQL Row-Level Security.
 //!
-//! Kebijakannya ada di migrasi 0010. Setiap koneksi dari [`pool`] memakai peran `agora_app` dan
-//! menyetel `agora.org` setiap kali diambil, jadi kode modul tidak perlu menyetelnya sendiri.
-//! Pekerjaan di luar [`system`] tidak melihat baris apa pun, termasuk isi `tokio::spawn`.
+//! The policies are in migration 0010. Every connection from [`pool`] uses the `agora_app` role and
+//! sets `agora.org` each time it is acquired, so module code never has to. Work outside [`system`]
+//! sees no rows at all, including anything inside `tokio::spawn`.
 
 use std::cell::Cell;
 use std::future::Future;
@@ -20,13 +20,13 @@ tokio::task_local! {
     static CURRENT: Cell<Reach>;
 }
 
-/// Menjalankan pekerjaan yang boleh melihat semua organisasi: pekerjaan latar, perintah admin,
-/// dan permintaan yang pemiliknya belum dikenali. Persempit dengan [`enter`].
+/// Runs work that may see every organisation: background jobs, admin commands, and requests whose
+/// owner is not known yet. Narrow it with [`enter`].
 pub async fn system<F: Future>(work: F) -> F::Output {
     CURRENT.scope(Cell::new(Reach::System), work).await
 }
 
-/// Membatasi sisa pekerjaan ini pada satu organisasi.
+/// Limits the rest of this work to one organisation.
 pub fn enter(org: Uuid) {
     let _ = CURRENT.try_with(|current| current.set(Reach::Org(org)));
 }
@@ -44,13 +44,13 @@ async fn apply(db: &mut PgConnection) -> Result<(), sqlx::Error> {
     Ok(())
 }
 
-/// Kumpulan koneksi aplikasi. Migrasi harus sudah dijalankan, karena perannya dibuat di sana.
+/// The application's connection pool. Migrations must have run first, because they create its role.
 pub fn pool(max: u32, options: PgConnectOptions) -> sqlx::PgPool {
     PgPoolOptions::new()
         .max_connections(max)
-        // `before_acquire` sudah menguji koneksinya.
+        // `before_acquire` already tests the connection.
         .test_before_acquire(false)
-        // Koneksi baru tidak melewati `before_acquire`.
+        // New connections do not go through `before_acquire`.
         .after_connect(|db, _| {
             Box::pin(async move {
                 sqlx::query("SET ROLE agora_app").execute(&mut *db).await?;

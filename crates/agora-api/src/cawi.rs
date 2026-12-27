@@ -1,12 +1,13 @@
-//! `/cawi/v1/*`: pintu responden, terpisah dari API internal. Dipanggil oleh server apps/cawi.
+//! `/cawi/v1/*`: the respondent entrance, separate from the internal API. Called by the apps/cawi
+//! server.
 
 use agora_iam::{Error, tenant};
 use agora_notify::Email;
 use agora_response::{
-    Answers, Author, AuthorKind, Media, Opened, RespondentSession, StartRequest, Status,
+    Author, AuthorKind, DocumentAnswers, Media, Opened, RespondentSession, StartRequest, Status,
     Verification, rate,
 };
-use agora_sync_proto::{Diterima, Kiriman};
+use agora_sync_proto::{Accepted, Submission};
 use axum::{
     Json,
     body::Bytes,
@@ -41,18 +42,16 @@ pub fn router() -> OpenApiRouter<AppState> {
         .layer(DefaultBodyLimit::max(11 * 1024 * 1024))
 }
 
-/// Alamat pengunjung, diteruskan oleh server apps/cawi. API ini tidak dibuka ke internet
-/// langsung, jadi kepalanya bisa dipercaya.
+/// Visitor address, forwarded by the apps/cawi server. This API is not exposed directly to the
+/// internet, so the header can be trusted.
 pub struct Visitor(pub String);
 
 impl FromRequestParts<AppState> for Visitor {
     type Rejection = ApiError;
 
     async fn from_request_parts(parts: &mut Parts, _: &AppState) -> Result<Self, ApiError> {
-        let ip = parts.headers.get("x-agora-pengunjung");
-        let ip = ip
-            .and_then(|v| v.to_str().ok())
-            .unwrap_or("tidak diketahui");
+        let ip = parts.headers.get("x-agora-visitor");
+        let ip = ip.and_then(|v| v.to_str().ok()).unwrap_or("unknown");
         Ok(Visitor(ip.chars().take(64).collect()))
     }
 }
@@ -80,10 +79,13 @@ impl Respondent {
     fn author(&self) -> Result<Author, ApiError> {
         self.0.stage.require_running()?;
         if self.0.document.holder.is_some() {
-            return Err(Error::Conflict("Isian ini sedang dilanjutkan petugas.".into()).into());
+            return Err(Error::Conflict(
+                "This response is being continued by a field worker.".into(),
+            )
+            .into());
         }
         Ok(Author {
-            kind: AuthorKind::Responden,
+            kind: AuthorKind::Respondent,
             id: self.0.id,
         })
     }
@@ -91,31 +93,34 @@ impl Respondent {
 
 #[derive(Deserialize, ToSchema)]
 pub struct EnterRequest {
-    /// Bagian akhir alamat tautan, atau kosong bila memakai kode akses.
+    /// Last part of the link address, or empty when using an access code.
     #[serde(default)]
     token: String,
     #[serde(default)]
     code: String,
-    /// Kode pribadi, bila diminta.
+    /// Personal code, if asked for.
     #[serde(default)]
     resume_code: String,
 }
 
 #[derive(Serialize, ToSchema)]
-#[serde(tag = "langkah", rename_all = "snake_case")]
+#[serde(tag = "step", rename_all = "snake_case")]
 pub enum Entered {
-    /// Isi data diri dulu.
-    DataDiri {
-        kegiatan: String,
-        verifikasi: Verification,
+    /// Fill in personal details first.
+    #[serde(rename = "data_diri")]
+    PersonalDetails {
+        campaign: String,
+        verification: Verification,
     },
-    KodePribadi,
-    Sesi {
+    #[serde(rename = "kode_pribadi")]
+    PersonalCode,
+    #[serde(rename = "sesi")]
+    Session {
         token: String,
         #[serde(with = "time::serde::rfc3339")]
         expires_at: OffsetDateTime,
-        /// Hanya ada saat pertama kali; perlu dicatat responden.
-        kode_pribadi: Option<String>,
+        /// Only present the first time; the respondent needs to write it down.
+        personal_code: Option<String>,
     },
 }
 
@@ -135,28 +140,28 @@ pub struct RespondentDocument {
     campaign: String,
     status: Status,
     can_edit: bool,
-    /// Catatan pemeriksa bila isian dikembalikan.
+    /// Reviewer notes when the response was returned.
     notes: Vec<agora_quality::ReviewNote>,
-    answers: Answers,
+    answers: DocumentAnswers,
 }
 
 async fn entered(state: &AppState, opened: Opened) -> Result<Json<Entered>, ApiError> {
     Ok(Json(match opened {
-        Opened::Generic(link) => Entered::DataDiri {
-            kegiatan: agora_response::link_running(&state.cx, &link)
+        Opened::Generic(link) => Entered::PersonalDetails {
+            campaign: agora_response::link_running(&state.cx, &link)
                 .await?
                 .campaign_name,
-            verifikasi: link.verification,
+            verification: link.verification,
         },
-        Opened::NeedsResume => Entered::KodePribadi,
+        Opened::NeedsResume => Entered::PersonalCode,
         Opened::Session {
             token,
             expires_at,
             resume_code,
-        } => Entered::Sesi {
+        } => Entered::Session {
             token,
             expires_at,
-            kode_pribadi: resume_code,
+            personal_code: resume_code,
         },
     }))
 }
@@ -168,7 +173,7 @@ async fn enter(
     Visitor(ip): Visitor,
     Json(body): Json<EnterRequest>,
 ) -> Result<Json<Entered>, ApiError> {
-    // Kode yang diketik lebih pendek dari tautan, jadi batasnya lebih ketat.
+    // A typed code is shorter than a link, so its limit is stricter.
     let max = if body.token.is_empty() { 20 } else { 120 };
     rate(&state.cx, "masuk", &ip, max, MINUTES_15).await?;
     let link = agora_response::find_link(&state.cx, &body.token, &body.code).await?;
@@ -176,7 +181,7 @@ async fn enter(
     if !body.resume_code.is_empty() {
         rate(
             &state.cx,
-            "kode pribadi",
+            "personal code",
             &link.id.to_string(),
             10,
             MINUTES_15,
@@ -196,10 +201,10 @@ async fn email_code(
 ) -> Result<StatusCode, ApiError> {
     let email = body.email.trim().to_lowercase();
     if !email.contains('@') || email.len() > 254 {
-        return Err(Error::Invalid("Alamat email tidak valid.".into()).into());
+        return Err(Error::Invalid("The email address is not valid.".into()).into());
     }
-    rate(&state.cx, "email per alamat", &email, 3, MINUTES_15).await?;
-    rate(&state.cx, "email per pengunjung", &ip, 20, MINUTES_15).await?;
+    rate(&state.cx, "emails per address", &email, 3, MINUTES_15).await?;
+    rate(&state.cx, "emails per visitor", &ip, 20, MINUTES_15).await?;
     let link = agora_response::find_link(&state.cx, &body.token, "").await?;
     tenant::enter(link.org_id);
     let stage = agora_response::link_running(&state.cx, &link).await?;
@@ -228,7 +233,7 @@ async fn start(
     let link = agora_response::find_link(&state.cx, &body.token, "").await?;
     tenant::enter(link.org_id);
     if link.unit_id.is_some() {
-        return Err(Error::Invalid("Tautan ini bukan tautan umum.".into()).into());
+        return Err(Error::Invalid("This link is not a public link.".into()).into());
     }
     let stage = agora_response::link_running(&state.cx, &link).await?;
     let everywhere = [String::new()];
@@ -268,16 +273,16 @@ async fn document(
 }
 
 #[utoipa::path(post, path = "/cawi/v1/events", operation_id = "cawi_push",
-    request_body = Kiriman, responses((status = 200, body = Diterima)))]
+    request_body = Submission, responses((status = 200, body = Accepted)))]
 async fn push(
     State(state): State<AppState>,
     session: Respondent,
-    Json(body): Json<Kiriman>,
-) -> Result<Json<Diterima>, ApiError> {
+    Json(body): Json<Submission>,
+) -> Result<Json<Accepted>, ApiError> {
     let author = session.author()?;
     let id = session.0.document.id;
     Ok(Json(
-        agora_response::push(&state.cx, id, author, &body.peristiwa).await?,
+        agora_response::push(&state.cx, id, author, &body.events).await?,
     ))
 }
 
@@ -287,7 +292,7 @@ async fn submit(
     session: Respondent,
 ) -> Result<StatusCode, ApiError> {
     let author = session.author()?;
-    // Hasil rule antardokumen tidak diberitahukan ke responden.
+    // Results of cross-document rules are not disclosed to respondents.
     crate::submit(&state, session.0.document.id, author).await?;
     Ok(StatusCode::NO_CONTENT)
 }

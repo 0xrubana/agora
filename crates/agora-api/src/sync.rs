@@ -1,4 +1,4 @@
-//! `/v1/sync`: paket kerja dan kiriman tertunda untuk perangkat petugas.
+//! `/v1/sync`: work packages and delayed submissions for field devices.
 
 use agora_iam::Role;
 use agora_sync::{Package, Upload, UploadResult};
@@ -31,7 +31,7 @@ async fn pull(
     member: Member,
     Query(query): Query<Page>,
 ) -> Result<Json<Package>, ApiError> {
-    let actor = member.need(&[Role::Petugas])?;
+    let actor = member.need(&[Role::FieldWorker])?;
     Ok(Json(agora_sync::pull(&state.cx, actor, query.page).await?))
 }
 
@@ -42,6 +42,6 @@ async fn push(
     member: Member,
     Json(body): Json<Vec<Upload>>,
 ) -> Result<Json<Vec<UploadResult>>, ApiError> {
-    let actor = member.need(&[Role::Petugas])?;
+    let actor = member.need(&[Role::FieldWorker])?;
     Ok(Json(agora_sync::push(&state.cx, actor, body).await?))
 }

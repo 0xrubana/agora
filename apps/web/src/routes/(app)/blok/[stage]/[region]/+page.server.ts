@@ -19,8 +19,8 @@ const saved = (result: { data?: Schemas['SavedUnit'] }, ok: string) =>
 
 export const load = async ({ locals, params }) => {
 	const [block, areas] = await Promise.all([
-		locals.api.GET('/v1/stages/{id}/blocks/{region}', { params: { path: { id: params.tahap, region: params.wilayah } } }),
-		locals.raw(`/v1/regions/areas?parent=${encodeURIComponent(params.wilayah)}`).then((r) => (r.ok ? r.json() : {}))
+		locals.api.GET('/v1/stages/{id}/blocks/{region}', { params: { path: { id: params.stage, region: params.region } } }),
+		locals.raw(`/v1/regions/areas?parent=${encodeURIComponent(params.region)}`).then((r) => (r.ok ? r.json() : {}))
 	]);
 	return { block: unwrap(block), areas };
 };
@@ -29,10 +29,10 @@ export const actions = {
 	add: async ({ request, locals, params }) => {
 		const form = await request.formData();
 		const result = await locals.api.POST('/v1/stages/{id}/units', {
-			params: { path: { id: params.tahap } },
+			params: { path: { id: params.stage } },
 			body: {
 				id: crypto.randomUUID(),
-				region_code: params.wilayah,
+				region_code: params.region,
 				kind: text(form, 'kind') as Schemas['UnitKind'],
 				parent_id: optional(form, 'parent_id'),
 				size: integer(form, 'size') || 1,
@@ -44,7 +44,7 @@ export const actions = {
 	edit: async ({ request, locals, params }) => {
 		const form = await request.formData();
 		const result = await locals.api.PUT('/v1/stages/{id}/units/{unit}', {
-			params: { path: { id: params.tahap, unit: text(form, 'unit') } },
+			params: { path: { id: params.stage, unit: text(form, 'unit') } },
 			body: { active: !form.has('remove'), revision: integer(form, 'revision') || 0, size: integer(form, 'size') || 1, identity: identity(form) }
 		});
 		return reply(result, form.has('remove') ? 'Unit dihapus dari daftar.' : saved(result, 'Perubahan disimpan.'));
@@ -53,7 +53,7 @@ export const actions = {
 		const form = await request.formData();
 		const status = text(form, 'status') as Schemas['BlockStatus'];
 		const result = await locals.api.PUT('/v1/stages/{id}/blocks/{region}/status', {
-			params: { path: { id: params.tahap, region: params.wilayah } },
+			params: { path: { id: params.stage, region: params.region } },
 			body: { status, note: text(form, 'note') }
 		});
 		return reply(result, { diajukan: 'Listing diajukan.', disahkan: 'Listing disahkan.', dikembalikan: 'Listing dikembalikan.' }[status as string] ?? 'Status disimpan.');
@@ -61,7 +61,7 @@ export const actions = {
 	settle: async ({ request, locals, params }) => {
 		const form = await request.formData();
 		const result = await locals.api.POST('/v1/stages/{id}/duplicates', {
-			params: { path: { id: params.tahap } },
+			params: { path: { id: params.stage } },
 			body: { unit_a: text(form, 'a'), unit_b: text(form, 'b'), remove: optional(form, 'remove') }
 		});
 		return reply(result, 'Keputusan disimpan.');

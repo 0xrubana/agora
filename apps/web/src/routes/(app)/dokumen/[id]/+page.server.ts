@@ -25,7 +25,7 @@ export const actions = {
 		});
 		if (!result.response.ok) return refuse(messageOf(result), result.response.status);
 		const back = text(form, 'back');
-		// Lanjut ke daftar, supaya dokumen berikutnya bisa langsung dibuka.
+		// Go on to the list, so the next document can be opened right away.
 		if (back.startsWith('/kegiatan/')) redirect(303, back);
 		return { ok: decision === 'disetujui' ? 'Dokumen disetujui.' : 'Dokumen dikembalikan.' };
 	},

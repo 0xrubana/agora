@@ -1,9 +1,9 @@
-//! Letak dan pesan masalah pada teks kuesioner.
+//! Position and message of problems in the questionnaire text.
 
 use serde::{Deserialize, Serialize};
 
-/// Rentang byte di teks sumber. Tidak ikut dibandingkan, sehingga dua kuesioner yang isinya
-/// sama tetap sama walau letaknya berbeda.
+/// Byte range in the source text. Ignored in comparisons, so two questionnaires with the same
+/// content stay equal even when their positions differ.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Span {
     pub start: usize,
@@ -28,15 +28,17 @@ impl PartialEq for Span {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
-pub enum Tingkat {
-    Galat,
-    Peringatan,
+pub enum Level {
+    #[serde(rename = "galat")]
+    Error,
+    #[serde(rename = "peringatan")]
+    Warning,
     Info,
 }
 
 #[derive(Clone, Debug)]
 pub struct Diag {
-    pub level: Tingkat,
+    pub level: Level,
     pub span: Span,
     pub message: String,
 }
@@ -44,7 +46,7 @@ pub struct Diag {
 impl Diag {
     pub fn error(span: Span, message: impl Into<String>) -> Self {
         Diag {
-            level: Tingkat::Galat,
+            level: Level::Error,
             span,
             message: message.into(),
         }
@@ -52,27 +54,27 @@ impl Diag {
 
     pub fn warning(span: Span, message: impl Into<String>) -> Self {
         Diag {
-            level: Tingkat::Peringatan,
+            level: Level::Warning,
             ..Diag::error(span, message)
         }
     }
 }
 
-/// Masalah dengan letak yang siap dipakai editor.
+/// A problem with positions ready for the editor.
 #[derive(Clone, Debug, Serialize)]
-pub struct Masalah {
-    pub tingkat: Tingkat,
-    pub pesan: String,
-    /// Mulai dari 1.
-    pub baris: usize,
-    /// Rentang dalam satuan UTF-16, seperti yang dipakai browser.
-    pub dari: usize,
-    pub sampai: usize,
+pub struct Problem {
+    pub level: Level,
+    pub message: String,
+    /// Starts at 1.
+    pub line: usize,
+    /// Range in UTF-16 units, as used by browsers.
+    pub from: usize,
+    pub to: usize,
 }
 
-pub fn locate(source: &str, mut diags: Vec<Diag>) -> Vec<Masalah> {
+pub fn locate(source: &str, mut diags: Vec<Diag>) -> Vec<Problem> {
     diags.sort_by_key(|d| (d.span.start, d.span.end));
-    // Berjalan sekali saja sepanjang teks.
+    // Walks the text only once.
     let (mut byte, mut utf16, mut line) = (0, 0, 1);
     diags
         .into_iter()
@@ -86,12 +88,12 @@ pub fn locate(source: &str, mut diags: Vec<Diag>) -> Vec<Masalah> {
                 .chars()
                 .map(char::len_utf16)
                 .sum();
-            Masalah {
-                tingkat: d.level,
-                pesan: d.message,
-                baris: line,
-                dari: utf16,
-                sampai: utf16 + length,
+            Problem {
+                level: d.level,
+                message: d.message,
+                line,
+                from: utf16,
+                to: utf16 + length,
             }
         })
         .collect()

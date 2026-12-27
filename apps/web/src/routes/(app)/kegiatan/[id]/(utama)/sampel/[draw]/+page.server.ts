@@ -4,9 +4,9 @@ import { unwrap } from '#lib/server/api.ts';
 export const load = async ({ locals, params }) => {
 	const [samples, units] = await Promise.all([
 		locals.api.GET('/v1/campaigns/{id}/samples', { params: { path: { id: params.id } } }),
-		locals.api.GET('/v1/campaigns/{id}/samples/{draw}/units', { params: { path: { id: params.id, draw: params.sampel } } })
+		locals.api.GET('/v1/campaigns/{id}/samples/{draw}/units', { params: { path: { id: params.id, draw: params.draw } } })
 	]);
-	const draw = unwrap(samples).find((s) => s.id === params.sampel);
-	if (!draw) error(404, 'Sampel tidak ditemukan.');
+	const draw = unwrap(samples).find((s) => s.id === params.draw);
+	if (!draw) error(404, 'The sample was not found.');
 	return { draw, units: unwrap(units) };
 };

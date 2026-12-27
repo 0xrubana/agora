@@ -21,7 +21,7 @@
 			<li>Pasang aplikasi autentikator di ponsel, misalnya Google Authenticator atau Aegis.</li>
 			<li>
 				Pindai kode ini dengan aplikasi tersebut.
-				<!-- eslint-disable-next-line svelte/no-at-html-tags -- SVG buatan server kita sendiri -->
+				<!-- eslint-disable-next-line svelte/no-at-html-tags -- SVG made by our own server -->
 				<div class="mt-3 w-48 rounded-lg border border-line bg-white p-2 [&_svg]:h-auto [&_svg]:w-full">{@html data.setup.qr_svg}</div>
 				<details class="mt-2"><summary class="text-sm font-semibold text-teal">Tidak bisa memindai</summary>
 					<p class="hint mt-1">Ketik kunci ini di aplikasi: <strong class="break-all text-ink select-all">{data.setup.secret}</strong></p>

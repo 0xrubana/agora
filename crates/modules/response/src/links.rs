@@ -1,4 +1,4 @@
-//! Tautan responden dari sisi manajer: undangan, tautan generik, dan antrean pencocokan.
+//! Respondent links from the manager's side: invitations, generic links, and the matching queue.
 
 use agora_campaign::StageInfo;
 use agora_iam::common::{Result, conflict, invalid, line, optional_line};
@@ -11,13 +11,13 @@ use uuid::Uuid;
 
 use crate::document::{Channel, Status, ensure};
 
-text_enum!(LinkKind { Unik = "unik", Generik = "generik" });
+text_enum!(LinkKind { Unique = "unik", Generic = "generik" });
 text_enum!(Verification {
-    Tanpa = "tanpa",
-    /// Kode dikirim ke email responden.
+    Without = "tanpa",
+    /// The code is sent to the respondent's email.
     Email = "email",
-    /// Responden mengetik kode wilayah dari surat pemberitahuan.
-    KodeWilayah = "kode_wilayah",
+    /// The respondent types the region code from the notification letter.
+    RegionCode = "kode_wilayah",
 });
 
 #[derive(Debug, Serialize, ToSchema)]
@@ -38,21 +38,21 @@ pub struct AccessLink {
     pub opened_at: Option<OffsetDateTime>,
     #[serde(with = "time::serde::rfc3339::option")]
     pub reminded_at: Option<OffsetDateTime>,
-    /// Status dokumen, khusus tautan unik.
+    /// Document status, for unique links only.
     pub status: Option<Status>,
-    /// Dokumen yang sudah terkirim lewat tautan ini.
+    /// Documents submitted through this link.
     pub submitted: i64,
-    /// Bagian akhir alamat tautan. Bersifat rahasia untuk tautan unik.
+    /// Last part of the link address. Secret for unique links.
     pub token: String,
 }
 
-/// Isi undangan untuk satu unit.
+/// Contents of the invitation for one unit.
 #[derive(Debug, Serialize, ToSchema)]
 pub struct Invitation {
     pub link_id: Uuid,
     pub unit_id: Uuid,
     pub token: String,
-    /// Kode akses untuk diketik dari surat.
+    /// Access code to type from the letter.
     pub code: String,
     pub done: bool,
     #[serde(with = "time::serde::rfc3339")]
@@ -75,7 +75,7 @@ pub struct Candidate {
     pub response_id: Uuid,
     pub region_code: String,
     pub identity: Identity,
-    /// Unit bernama sama di wilayah yang sama, bila ada tepat satu.
+    /// The unit with the same name in the same region, if there is exactly one.
     pub suggestion: Option<Uuid>,
     #[serde(with = "time::serde::rfc3339")]
     pub created_at: OffsetDateTime,
@@ -94,7 +94,7 @@ pub(crate) fn token_hash(cx: &Cx, token: &str) -> Vec<u8> {
     cx.vault.hash("tautan", &token.trim().to_uppercase())
 }
 
-/// Kode boleh diketik dengan spasi, garis, dan huruf kecil.
+/// Codes may be typed with spaces, dashes, and lower-case letters.
 pub(crate) fn code_hash(cx: &Cx, purpose: &str, code: &str) -> Vec<u8> {
     let clean: String = code.chars().filter(char::is_ascii_alphanumeric).collect();
     cx.vault.hash(purpose, &clean.to_uppercase())
@@ -102,13 +102,13 @@ pub(crate) fn code_hash(cx: &Cx, purpose: &str, code: &str) -> Vec<u8> {
 
 fn future(at: OffsetDateTime) -> Result<()> {
     if at <= OffsetDateTime::now_utc() {
-        return invalid("Batas waktu tautan harus di masa depan.");
+        return invalid("The link deadline must be in the future.");
     }
     Ok(())
 }
 
-/// Undangan untuk unit yang belum punya. Dokumen yang sedang dipegang petugas dilewati.
-/// Mengembalikan jumlah undangan baru.
+/// Invitations for units that have none. Documents held by a worker are skipped. Returns the number
+/// of new invitations.
 pub async fn create_unique(
     cx: &Cx,
     actor: Actor,
@@ -117,7 +117,7 @@ pub async fn create_unique(
     expires_at: OffsetDateTime,
 ) -> Result<u64> {
     future(expires_at)?;
-    ensure(cx, stage, units, Channel::TautanUnik).await?;
+    ensure(cx, stage, units, Channel::UniqueLink).await?;
     let ids: Vec<Uuid> = units.iter().map(|_| Uuid::now_v7()).collect();
     let unit_ids: Vec<Uuid> = units.iter().map(|u| u.id).collect();
     let tokens: Vec<Vec<u8>> = ids
@@ -159,11 +159,11 @@ pub async fn create_generic(
     new: NewGenericLink,
 ) -> Result<Uuid> {
     stage.form()?;
-    let label = line(&new.label, "Nama tautan", 120)?;
-    let region = optional_line(&new.region_code, "Kode wilayah", 32)?;
+    let label = line(&new.label, "Link name", 120)?;
+    let region = optional_line(&new.region_code, "Region code", 32)?;
     future(new.expires_at)?;
     if new.quota.is_some_and(|q| q < 1) {
-        return invalid("Kuota harus lebih dari nol.");
+        return invalid("The quota must be greater than zero.");
     }
     if !region.is_empty() {
         let codes = [region.clone()];
@@ -171,7 +171,7 @@ pub async fn create_generic(
             .await?
             .is_empty()
         {
-            return invalid(format!("Kode wilayah {region} belum ada."));
+            return invalid(format!("Region code {region} does not exist."));
         }
     }
     let id = Uuid::now_v7();
@@ -242,8 +242,8 @@ pub async fn list_links(
     Ok(links.collect())
 }
 
-/// Undangan yang masih berlaku. `reminder` hanya memuat yang belum selesai, dan mencatat
-/// waktu pengingatnya.
+/// Invitations that are still valid. `reminder` includes only the unfinished ones and records when
+/// they were reminded.
 pub async fn invitations(
     cx: &Cx,
     stage: Uuid,
@@ -299,7 +299,7 @@ pub async fn revoke(cx: &Cx, stage: Uuid, id: Uuid) -> Result<()> {
     .execute(&mut *tx)
     .await?;
     if done.rows_affected() == 0 {
-        return Err(Error::NotFound("Tautan"));
+        return Err(Error::NotFound("The link"));
     }
     sqlx::query!(
         "DELETE FROM response.respondent_session WHERE link_id = $1",
@@ -310,8 +310,8 @@ pub async fn revoke(cx: &Cx, stage: Uuid, id: Uuid) -> Result<()> {
     Ok(tx.commit().await?)
 }
 
-/// Tautan dan kode lama langsung tidak berlaku. Kode pribadi juga diganti, untuk responden
-/// yang kehilangan kodenya.
+/// The old link and code stop working immediately. The personal code is replaced too, for
+/// respondents who lost it.
 pub async fn reissue(cx: &Cx, stage: Uuid, id: Uuid, expires_at: OffsetDateTime) -> Result<()> {
     future(expires_at)?;
     let mut tx = cx.db.begin().await?;
@@ -323,7 +323,7 @@ pub async fn reissue(cx: &Cx, stage: Uuid, id: Uuid, expires_at: OffsetDateTime)
     )
     .fetch_optional(&mut *tx)
     .await?
-    .ok_or(Error::NotFound("Tautan"))?;
+    .ok_or(Error::NotFound("The link"))?;
     let generation = link.generation + 1;
     sqlx::query!(
         "UPDATE response.access_link
@@ -383,7 +383,7 @@ pub async fn candidates(cx: &Cx, stage: &StageInfo, reach: &[String]) -> Result<
     Ok(items)
 }
 
-/// Mencocokkan isian generik dengan unit, atau menyimpannya terpisah dari estimasi.
+/// Matches a generic response with a unit, or keeps it separate from the estimates.
 pub async fn decide_candidate(
     cx: &Cx,
     actor: Actor,
@@ -402,7 +402,7 @@ pub async fn decide_candidate(
         .await
         .map_err(|e| match e.as_database_error() {
             Some(d) if d.is_unique_violation() => Error::Conflict(
-                "Unit ini sudah punya dokumen. Simpan isian ini terpisah, atau pilih unit lain.".into(),
+                "This unit already has a document. Keep this response separate, or choose another unit.".into(),
             ),
             _ => e.into(),
         })?;
@@ -421,7 +421,7 @@ pub async fn decide_candidate(
     .execute(&mut *tx)
     .await?;
     if done.rows_affected() == 0 {
-        return conflict("Isian ini sudah diputuskan.");
+        return conflict("This response has already been decided.");
     }
     Ok(tx.commit().await?)
 }

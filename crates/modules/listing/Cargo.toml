@@ -1,6 +1,6 @@
 [package]
 name = "agora-listing"
-description = "M06 Listing dan kerangka: bangunan, rumah tangga, usaha, pembekuan kerangka"
+description = "M06 Listing and frame: buildings, households, businesses, frame freezing"
 version.workspace = true
 edition.workspace = true
 publish.workspace = true

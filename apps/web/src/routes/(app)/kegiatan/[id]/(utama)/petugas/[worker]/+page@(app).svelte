@@ -25,7 +25,7 @@
 	</dl>
 	<div class="mt-10 flex flex-wrap items-end justify-between gap-8">
 		<div class="w-40">
-			<!-- eslint-disable-next-line svelte/no-at-html-tags -- SVG buatan server kita sendiri -->
+			<!-- eslint-disable-next-line svelte/no-at-html-tags -- SVG made by our own server -->
 			<div class="[&_svg]:h-auto [&_svg]:w-full">{@html l.qr_svg}</div>
 			<p class="mt-2 text-sm">Pindai untuk memastikan surat ini asli.</p>
 		</div>

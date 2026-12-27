@@ -8,8 +8,8 @@
 
 	const show = (v: unknown) => (typeof v === 'number' ? String(v).replace('.', ',') : typeof v === 'string' ? v : '');
 
-	// Titik sengaja ditolak: "1.000" bisa berarti seribu atau satu. Yang tidak terbaca diteruskan
-	// apa adanya, supaya mesin yang memberi pesan.
+	// Dots are rejected on purpose: "1.000" could mean one thousand or one. Anything unreadable is
+	// passed on as is, so that the engine reports it.
 	function read(text: string) {
 		const clean = text.trim();
 		if (!clean) return null;
@@ -18,7 +18,7 @@
 	}
 
 	let typed = $state<string>();
-	// Yang diketik dipertahankan selama artinya sama, misalnya "1,50" untuk 1.5.
+	// What was typed is kept as long as it means the same, for example "1,50" for 1.5.
 	const text = $derived(typed !== undefined && read(typed) === (value ?? null) ? typed : show(value));
 </script>
 

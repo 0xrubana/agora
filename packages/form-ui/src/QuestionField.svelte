@@ -2,7 +2,7 @@
 	import type { Snippet } from 'svelte';
 	import MediaField from './MediaField.svelte';
 	import NumberInput from './NumberInput.svelte';
-	import type { Jawaban, MediaStore, Model, PertanyaanTampil, Pesan, Variabel } from './types.ts';
+	import type { Answer, MediaStore, Model, VisibleQuestion, Message, Variable } from './types.ts';
 
 	let {
 		model,
@@ -20,13 +20,13 @@
 		extra
 	}: {
 		model: Model;
-		question: PertanyaanTampil;
-		variable: Variabel;
-		answer: Jawaban | undefined;
-		messages: Pesan[];
+		question: VisibleQuestion;
+		variable: Variable;
+		answer: Answer | undefined;
+		messages: Message[];
 		reasons: Record<string, string>;
 		uid: string;
-		onanswer: (answer: Jawaban | undefined) => void;
+		onanswer: (answer: Answer | undefined) => void;
 		onreason: (key: string, text: string) => void;
 		rowKey: string | null;
 		media?: MediaStore;
@@ -40,19 +40,19 @@
 		tidak_berlaku: 'Tidak berlaku'
 	};
 
-	const value = $derived(answer && 'isi' in answer ? answer.isi : null);
+	const value = $derived(answer && 'value' in answer ? answer.value : null);
 	const status = $derived(answer && 'status' in answer ? answer.status : null);
-	const choices = $derived(model.daftar_kode.find((l) => l.kode === variable.daftar_kode)?.pilihan ?? []);
-	const many = $derived(variable.tipe === 'pilihan' || variable.tipe === 'pilihan_ganda');
+	const choices = $derived(model.code_lists.find((l) => l.code === variable.code_list)?.options ?? []);
+	const many = $derived(variable.data_type === 'pilihan' || variable.data_type === 'pilihan_ganda');
 	const picked = $derived(Array.isArray(value) ? (value as number[]) : []);
-	const place = $derived(value as { lintang: number; bujur: number; akurasi: number } | null);
+	const place = $derived(value as { latitude: number; longitude: number; accuracy: number } | null);
 	let locating = $state('');
 
 	const statusLabel = (code: string) =>
-		BUILTIN[code] ?? model.status.find((s) => s.kode === code)?.label[model.bahasa] ?? code;
-	const set = (isi: unknown) => onanswer(isi === null || isi === '' ? undefined : { isi });
+		BUILTIN[code] ?? model.status.find((s) => s.code === code)?.label[model.language] ?? code;
+	const set = (next: unknown) => onanswer(next === null || next === '' ? undefined : { value: next });
 	const toggle = (code: number, on: boolean) => {
-		const next = choices.map((c) => c.kode).filter((c) => (c === code ? on : picked.includes(c)));
+		const next = choices.map((c) => c.code).filter((c) => (c === code ? on : picked.includes(c)));
 		set(next.length ? next : null);
 	};
 
@@ -61,71 +61,71 @@
 		navigator.geolocation.getCurrentPosition(
 			({ coords }) => {
 				locating = '';
-				set({ lintang: coords.latitude, bujur: coords.longitude, akurasi: Math.round(coords.accuracy) });
+				set({ latitude: coords.latitude, longitude: coords.longitude, accuracy: Math.round(coords.accuracy) });
 			},
-			() => (locating = 'Lokasi tidak bisa diambil. Periksa izin lokasi di browser.'),
+			() => (locating = "Your location is not available. Check the browser's location permission."),
 			{ enableHighAccuracy: true, timeout: 20_000 }
 		);
 	}
 </script>
 
 {#snippet caption()}
-	{question.teks}{#if !question.wajib}<span class="font-normal text-muted"> (boleh kosong)</span>{/if}
+	{question.text}{#if !question.required}<span class="font-normal text-muted"> (boleh kosong)</span>{/if}
 {/snippet}
 
 <div class="grid gap-2">
-	<!-- Tambahan dari luar tetap bisa dipakai saat isiannya terkunci. -->
+	<!-- Extra content stays usable while the answers are locked. -->
 	<fieldset disabled={readonly} class="grid min-w-0 gap-2">
 	{#if many}
 		<fieldset>
 			<legend class="font-semibold">{@render caption()}</legend>
-			{#each choices as choice (choice.kode)}
+			{#each choices as choice (choice.code)}
 				<label class="choice">
-					{#if variable.tipe === 'pilihan'}
-						<input type="radio" name={uid} checked={value === choice.kode} onchange={() => set(choice.kode)} />
+					{#if variable.data_type === 'pilihan'}
+						<input type="radio" name={uid} checked={value === choice.code} onchange={() => set(choice.code)} />
 					{:else}
 						<input
 							type="checkbox"
-							checked={picked.includes(choice.kode)}
-							onchange={(e) => toggle(choice.kode, e.currentTarget.checked)}
+							checked={picked.includes(choice.code)}
+							onchange={(e) => toggle(choice.code, e.currentTarget.checked)}
 						/>
 					{/if}
-					{choice.label[model.bahasa]}
+					{choice.label[model.language]}
 				</label>
 			{/each}
 		</fieldset>
 	{:else}
 		<label class="font-semibold" for={uid}>{@render caption()}</label>
-		{#if variable.tipe === 'bulat' || variable.tipe === 'desimal'}
+		{#if variable.data_type === 'bulat' || variable.data_type === 'desimal'}
 			<div class="flex max-w-56 items-center gap-3">
-				<NumberInput id={uid} {value} decimal={variable.tipe === 'desimal'} onchange={set} />
-				{#if variable.satuan}<span>{variable.satuan}</span>{/if}
+				<NumberInput id={uid} {value} decimal={variable.data_type === 'desimal'} onchange={set} />
+				{#if variable.unit}<span>{variable.unit}</span>{/if}
 			</div>
-		{:else if variable.tipe === 'tanggal'}
+		{:else if variable.data_type === 'tanggal'}
 			<input id={uid} type="date" class="input" value={value ?? ''} onchange={(e) => set(e.currentTarget.value)} />
-		{:else if variable.tipe === 'rujukan'}
+		{:else if variable.data_type === 'rujukan'}
 			<select id={uid} class="input" value={value ?? ''} onchange={(e) => set(e.currentTarget.value)}>
 				<option value="">Pilih…</option>
-				{#each question.opsi ?? [] as option (option.kunci)}
-					<option value={option.kunci}>{option.label}</option>
+				{#each question.options ?? [] as option (option.key)}
+					<option value={option.key}>{option.label}</option>
 				{/each}
 			</select>
-		{:else if variable.tipe === 'lokasi'}
+		{:else if variable.data_type === 'lokasi'}
 			<div class="flex flex-wrap items-center gap-x-5 gap-y-1">
 				<button id={uid} type="button" class="btn" onclick={locate}>{place ? 'Ambil ulang lokasi' : 'Ambil lokasi'}</button>
-				{#if place}<span>{place.lintang.toFixed(5)}, {place.bujur.toFixed(5)} (akurasi {place.akurasi} m)</span>{/if}
+				{#if place}<span>{place.latitude.toFixed(5)}, {place.longitude.toFixed(5)} (akurasi {place.accuracy} m)</span>{/if}
 			</div>
 			{#if locating}<p class="hint" role="status">{locating}</p>{/if}
-		{:else if variable.tipe === 'teks'}
+		{:else if variable.data_type === 'teks'}
 			<input id={uid} class="input" autocomplete="off" value={value ?? ''} oninput={(e) => set(e.currentTarget.value)} />
 		{:else}
-			<MediaField {uid} kind={variable.tipe} value={value as { id: string; mime: string } | null} {media} onchange={set} />
+			<MediaField {uid} kind={variable.data_type} value={value as { id: string; mime: string } | null} {media} onchange={set} />
 		{/if}
 	{/if}
 
-	{#if variable.status_khusus?.length}
+	{#if variable.special_statuses?.length}
 		<div class="flex flex-wrap items-center gap-x-5 gap-y-1">
-			{#each variable.status_khusus as code (code)}
+			{#each variable.special_statuses as code (code)}
 				<label class="choice">
 					<input
 						type="checkbox"
@@ -138,23 +138,23 @@
 		</div>
 	{/if}
 
-	{#each messages as message (message.kunci)}
-		<div class={['alert', message.tingkat === 'galat' && 'alert-danger']}>
-			{message.teks}
-			{#if message.minta_alasan}
+	{#each messages as message (message.key)}
+		<div class={['alert', message.level === 'galat' && 'alert-danger']}>
+			{message.text}
+			{#if message.ask_reason}
 				<label class="mt-2 grid gap-1 text-ink">
 					Tulis alasannya
-					<input class="input" value={reasons[message.kunci] ?? ''} oninput={(e) => onreason(message.kunci, e.currentTarget.value)} />
+					<input class="input" value={reasons[message.key] ?? ''} oninput={(e) => onreason(message.key, e.currentTarget.value)} />
 				</label>
 			{/if}
 		</div>
 	{/each}
 	</fieldset>
 
-	{#if variable.konsep}
+	{#if variable.concept}
 		<details>
 			<summary class="text-sm font-semibold text-teal">Penjelasan</summary>
-			<p class="hint mt-1 max-w-prose">{variable.konsep[model.bahasa]}</p>
+			<p class="hint mt-1 max-w-prose">{variable.concept[model.language]}</p>
 		</details>
 	{/if}
 	{@render extra?.(question.id, rowKey)}

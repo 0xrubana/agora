@@ -30,5 +30,5 @@
 		</table>
 	</div>
 {:else}
-	<Empty title="Belum ada kuesioner">Mulai dari kerangka singkat atau dari contoh pendataan keluarga.</Empty>
+	<Empty title="Belum ada kuesioner">Buat kuesioner, lalu susun blok demi blok.</Empty>
 {/if}

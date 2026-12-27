@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { beforeNavigate, goto } from '$app/navigation';
-	import { Engine, EventQueue, FormFiller, loadEngine, type Isian, type MediaStore, type Model } from '@agora/form-ui';
+	import { Engine, EventQueue, FormFiller, loadEngine, type Answers, type MediaStore, type Model } from '@agora/form-ui';
 	let { data } = $props();
 	const doc = $derived(data.document);
 	const open = $derived(doc.notes.filter((n) => !n.resolved));
@@ -9,8 +9,8 @@
 	let engine = $state.raw<Engine>();
 	let model = $state.raw<Model>();
 	let queue = $state.raw<EventQueue>();
-	// svelte-ignore state_referenced_locally -- isian awal; perubahan berikutnya milik halaman ini
-	let answers = $state<Isian>(structuredClone(data.document.answers.isian) as Isian);
+	// svelte-ignore state_referenced_locally -- initial answers; later changes belong to this page
+	let answers = $state<Answers>(structuredClone(data.document.answers.answers) as Answers);
 	let failure = $state('');
 	let sending = $state(false);
 
@@ -19,7 +19,7 @@
 		save: async (id, file) => {
 			const response = await fetch(`/isi/media/${id}`, { method: 'PUT', body: file, headers: { 'Content-Type': file.type } }).catch(() => null);
 			if (response?.ok) return null;
-			return (await response?.json().catch(() => null))?.message ?? 'Berkas belum terunggah. Periksa sambungan, lalu coba lagi.';
+			return (await response?.json().catch(() => null))?.message ?? 'The file was not uploaded. Check your connection, then try again.';
 		}
 	};
 
@@ -33,7 +33,7 @@
 					answers = queue.restore(answers);
 				}
 			},
-			() => (failure = 'Kuesioner tidak bisa dimuat. Muat ulang halaman.')
+			() => (failure = 'The questionnaire cannot be loaded. Reload the page.')
 		);
 		return () => {
 			queue?.flush();
@@ -48,11 +48,11 @@
 	async function submit() {
 		sending = true;
 		failure = '';
-		if (!(await queue?.flush())) failure = queue?.rejected || 'Belum terkirim karena sambungan terputus. Jawaban Anda aman di perangkat ini; coba lagi sebentar.';
+		if (!(await queue?.flush())) failure = queue?.rejected || 'Not submitted because the connection was lost. Your answers are safe on this device; try again shortly.';
 		else {
 			const response = await fetch('/isi/kirim', { method: 'POST' }).catch(() => null);
 			if (response?.ok) return void (await goto('/selesai'));
-			failure = (await response?.json().catch(() => null))?.message ?? 'Isian belum terkirim. Coba lagi.';
+			failure = (await response?.json().catch(() => null))?.message ?? 'The response was not submitted. Try again.';
 		}
 		sending = false;
 	}

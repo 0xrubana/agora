@@ -1,4 +1,4 @@
-//! Kerja lapangan: petugas, penugasan, pemeriksaan, wawancara ulang, dasbor, dan ekspor.
+//! Fieldwork: workers, assignments, review, re-interviews, dashboard, and export.
 
 mod common;
 
@@ -18,13 +18,13 @@ fn id(value: &Value) -> String {
 }
 
 #[sqlx::test(migrator = "agora_api::MIGRATOR")]
-async fn penugasan_sampai_ekspor(db: PgPool) {
+async fn assignment_to_export(db: PgPool) {
     let s = Survey::new(db.clone()).await;
     let (ani, ani_token) = s.worker("P01", "Ani", "3171").await;
     let (beni, beni_token) = s.worker("P02", "Beni", "3172").await;
     let stage = format!("/v1/stages/{}", s.stage);
 
-    // Pembagian otomatis mengikuti kedekatan wilayah.
+    // Automatic assignment follows region proximity.
     let body = json!({ "mode": "otomatis", "deadline": "2099-06-01" });
     let done = s
         .ok("POST", &format!("{stage}/assignments"), body.clone())
@@ -55,7 +55,7 @@ async fn penugasan_sampai_ekspor(db: PgPool) {
         "petugas lain tidak bisa membuka"
     );
 
-    // Paket kerja dan kiriman tertunda untuk perangkat.
+    // Work package and delayed submission for devices.
     let package =
         s.c.ok("GET", "/v1/sync/pull", &ani_token, Value::Null)
             .await;
@@ -78,7 +78,7 @@ async fn penugasan_sampai_ekspor(db: PgPool) {
             .await;
     assert_eq!(sent[0]["seq"], 3);
     assert!(
-        sent[1]["error"].as_str().unwrap().contains("dialihkan"),
+        sent[1]["error"].as_str().unwrap().contains("transferred"),
         "{sent}"
     );
 
@@ -86,7 +86,7 @@ async fn penugasan_sampai_ekspor(db: PgPool) {
     s.c.ok("POST", &submit, &ani_token, Value::Null).await;
     s.fill(&ani_token, &docs[1], "Budi", 41).await;
 
-    // Dikembalikan dengan catatan per pertanyaan, diperbaiki, lalu disetujui.
+    // Returned with a note per question, corrected, then approved.
     let review = format!("/v1/responses/{}/review", docs[0]);
     let (status, _) =
         s.c.call(
@@ -122,7 +122,7 @@ async fn penugasan_sampai_ekspor(db: PgPool) {
     let detail = s.get(&format!("/v1/responses/{}", docs[0])).await;
     assert_eq!(detail["notes"][0]["resolved"], true);
 
-    // Wawancara ulang oleh Beni; jawabannya berbeda pada satu dari dua pertanyaan pembanding.
+    // Re-interview by Beni; the answer differs on one of the two comparison questions.
     let body = json!({ "per_worker": 1, "to": beni });
     let made = s.ok("POST", &format!("{stage}/reinterviews"), body).await;
     assert_eq!(made["count"], 1);
@@ -144,7 +144,7 @@ async fn penugasan_sampai_ekspor(db: PgPool) {
     assert_eq!(flagged["total"], 1);
     assert_eq!(flagged["items"][0]["flags"][0]["kind"], "ulang_berbeda");
 
-    // Beni tidak bisa menemui unitnya: kasus ditutup, lalu ditugaskan ulang oleh manajer.
+    // Beni cannot meet the unit: the case is closed, then reassigned by the manager.
     let open = list(&tasks["items"])
         .iter()
         .find(|d| d["kind"] == "utama")
@@ -174,14 +174,14 @@ async fn penugasan_sampai_ekspor(db: PgPool) {
 
     let body = json!({ "reason": "Kunjungan malam" });
     s.ok("POST", &format!("{open}/reopen"), body).await;
-    // Tugas Beni dialihkan seluruhnya ke Ani.
+    // All of Beni's tasks are moved to Ani.
     let body = json!({ "from": beni, "to": ani, "reason": "Beni sakit" });
     let moved = s
         .ok("POST", &format!("{stage}/assignments/transfer"), body)
         .await;
     assert_eq!(moved["assigned"], 1);
 
-    // Ekspor: data rahasia butuh keperluan, dan data umum menyamarkan ID.
+    // Export: confidential data needs a purpose, and public data masks IDs.
     let exports = format!("/v1/campaigns/{}/exports", s.campaign);
     let ask = |format: &str, level: &str, purpose: &str| json!({ "stage_id": s.stage, "format": format, "level": level, "purpose": purpose });
     let (status, _) =
@@ -241,7 +241,7 @@ async fn penugasan_sampai_ekspor(db: PgPool) {
 }
 
 #[sqlx::test(migrator = "agora_api::MIGRATOR")]
-async fn listing_kerangka_dan_sampel(db: PgPool) {
+async fn listing_frame_and_sample(db: PgPool) {
     let s = Survey::new(db).await;
     let (ani, token) = s.worker("P01", "Ani", "3171").await;
     let campaign = format!("/v1/campaigns/{}", s.campaign);
@@ -318,7 +318,7 @@ async fn listing_kerangka_dan_sampel(db: PgPool) {
     s.ok("PUT", &format!("{block}/status"), set("disahkan"))
         .await;
 
-    // Penarikan dengan benih yang sama menghasilkan sampel yang sama.
+    // Drawing with the same seed yields the same sample.
     let frame = s
         .ok("POST", &format!("{campaign}/frames"), Value::Null)
         .await;
@@ -356,7 +356,7 @@ async fn listing_kerangka_dan_sampel(db: PgPool) {
     )
     .await;
 
-    // Unit yang tidak ditemukan diganti cadangan setelah disetujui.
+    // A unit that cannot be found is replaced by a reserve once approved.
     let docs = s.c.ok("GET", "/v1/me/responses", &token, Value::Null).await;
     let gone = &docs["items"][0];
     let path = format!("/v1/responses/{}/replacement", id(gone));
@@ -374,7 +374,7 @@ async fn listing_kerangka_dan_sampel(db: PgPool) {
 }
 
 #[sqlx::test(migrator = "agora_api::MIGRATOR")]
-async fn tim_surat_tugas_dan_pengawas(db: PgPool) {
+async fn teams_letters_and_supervisors(db: PgPool) {
     let s = Survey::new(db).await;
     s.worker("P01", "Ani", "3171").await;
     s.worker("P02", "Beni", "3172").await;
@@ -413,7 +413,7 @@ async fn tim_surat_tugas_dan_pengawas(db: PgPool) {
     s.ok("POST", &format!("{campaign}/teams"), team).await;
     assert_eq!(s.get(&format!("{campaign}/teams")).await[0]["members"], 1);
 
-    // Pengawas hanya melihat dan membagi di wilayahnya, serta tidak mengunduh ekspor.
+    // A supervisor only views and assigns within their region, and cannot download exports.
     let path = format!("/v1/stages/{}/assignments", s.stage);
     let seen = s.c.ok("GET", &path, &token, Value::Null).await;
     assert_eq!(seen["total"], 2);
@@ -422,7 +422,7 @@ async fn tim_surat_tugas_dan_pengawas(db: PgPool) {
             .await;
     assert_eq!(status, StatusCode::FORBIDDEN);
 
-    // Responden memeriksa surat tugas; surat palsu tidak dikenali.
+    // A respondent verifies an assignment letter; a forged one is not recognised.
     let path = format!("{campaign}/staff/{wati}/letter?base_url=https://contoh.id/");
     let letter = s.get(&path).await;
     assert!(letter["qr_svg"].as_str().unwrap().contains("<svg"));

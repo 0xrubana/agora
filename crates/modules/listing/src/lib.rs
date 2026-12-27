@@ -1,6 +1,6 @@
-//! M06 Listing dan kerangka: bangunan, rumah tangga, usaha; pembekuan kerangka.
+//! M06 Listing and frame: buildings, households, businesses; frame freezing.
 //!
-//! Modul lain hanya boleh memanggil antarmuka publik crate ini, bukan tabelnya.
+//! Other modules may only call this crate's public interface, never its tables.
 
 mod field;
 mod unit;

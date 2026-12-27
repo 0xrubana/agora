@@ -4,7 +4,7 @@
 	import Field from '#lib/components/Field.svelte';
 	import PageHead from '#lib/components/PageHead.svelte';
 	let { form } = $props();
-	const template = $derived(form?.values.template ?? 'kerangka');
+	const template = $derived(form?.values.template ?? 'kosong');
 </script>
 
 <PageHead title="Buat kuesioner" back={{ href: '/kuesioner', label: 'Kuesioner' }} />
@@ -25,7 +25,7 @@
 		/>
 		<fieldset>
 			<legend class="label">Mulai dari</legend>
-			<label class="choice"><input type="radio" name="template" value="kerangka" checked={template === 'kerangka'} /> Kerangka singkat</label>
+			<label class="choice"><input type="radio" name="template" value="kosong" checked={template === 'kosong'} /> Kuesioner kosong</label>
 			<label class="choice"><input type="radio" name="template" value="pendataan_keluarga" checked={template === 'pendataan_keluarga'} /> Contoh lengkap: pendataan keluarga</label>
 		</fieldset>
 		<div><button class="btn btn-primary">Buat kuesioner</button></div>

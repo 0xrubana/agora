@@ -1,4 +1,4 @@
-//! Unit pendataan. Identitasnya selalu terenkripsi di basis data.
+//! Enumeration units. Their identity is always encrypted in the database.
 
 use std::collections::{HashMap, HashSet};
 
@@ -12,10 +12,10 @@ use uuid::Uuid;
 const PAGE_SIZE: i64 = 50;
 
 text_enum!(UnitKind {
-    Bangunan = "bangunan",
-    RumahTangga = "rumah_tangga",
-    Usaha = "usaha",
-    Orang = "orang",
+    Building = "bangunan",
+    Household = "rumah_tangga",
+    Business = "usaha",
+    Person = "orang",
 });
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, ToSchema)]
@@ -31,19 +31,19 @@ pub struct Identity {
 
 impl Identity {
     pub(crate) fn check(mut self) -> Result<Self> {
-        self.name = optional_line(&self.name, "Nama", 200)?;
-        self.address = optional_line(&self.address, "Alamat", 400)?;
+        self.name = optional_line(&self.name, "Name", 200)?;
+        self.address = optional_line(&self.address, "Address", 400)?;
         self.email = optional_line(&self.email, "Email", 254)?.to_lowercase();
-        self.phone = optional_line(&self.phone, "Telepon", 40)?;
+        self.phone = optional_line(&self.phone, "Phone", 40)?;
         if !self.email.is_empty() && !self.email.contains('@') {
-            return invalid("Alamat email tidak valid.");
+            return invalid("The email address is not valid.");
         }
         match (self.lat, self.lon) {
             (None, None) => {}
             (Some(lat), Some(lon)) if lat.abs() <= 90.0 && lon.abs() <= 180.0 => {}
             _ => {
                 return invalid(
-                    "Lintang dan bujur harus diisi keduanya dan berada di rentang yang benar.",
+                    "Latitude and longitude must both be set and within the valid range.",
                 );
             }
         }
@@ -68,7 +68,7 @@ pub struct Unit {
     pub revision: i32,
 }
 
-/// Unit tanpa identitas, untuk pekerjaan massal.
+/// A unit without its identity, for bulk work.
 #[derive(Clone, Debug)]
 pub struct UnitRef {
     pub id: Uuid,
@@ -85,7 +85,7 @@ pub struct UnitPage {
 
 #[derive(Debug, Deserialize, ToSchema)]
 pub struct ImportUnits {
-    /// Kolom: kode, wilayah, nama; opsional: jenis, alamat, email, telepon, strata, ukuran,
+    /// Columns: kode, wilayah, nama; optional: jenis, alamat, email, telepon, strata, ukuran,
     /// lintang, bujur.
     pub csv: String,
 }
@@ -97,7 +97,7 @@ pub struct ImportedUnits {
 
 #[derive(Debug, Deserialize, ToSchema)]
 pub struct NewUnit {
-    /// Dari perangkat, sehingga kiriman ulang tidak membuat unit ganda.
+    /// Set by the device, so resending does not create duplicate units.
     pub id: Uuid,
     pub region_code: String,
     pub kind: UnitKind,
@@ -135,7 +135,7 @@ impl Row {
     }
 }
 
-/// Huruf kecil tanpa tanda baca dan spasi ganda, untuk membandingkan nama dan alamat.
+/// Lower case without punctuation or double spaces, for comparing names and addresses.
 pub fn normalize(text: &str) -> String {
     let clean: String = text
         .to_lowercase()
@@ -150,7 +150,7 @@ pub(crate) fn match_key(cx: &Cx, region: &str, name: &str) -> Vec<u8> {
         .hash("unit", &format!("{region}\n{}", normalize(name)))
 }
 
-/// Jarak di permukaan bumi antara dua titik (lintang, bujur).
+/// Distance along the earth's surface between two points (latitude, longitude).
 pub fn distance_m(a: (f64, f64), b: (f64, f64)) -> f64 {
     let (lat_a, lat_b) = (a.0.to_radians(), b.0.to_radians());
     let (dlat, dlon) = (lat_b - lat_a, (b.1 - a.1).to_radians());
@@ -179,23 +179,23 @@ pub async fn import_units(
     for (row, region) in rows.iter().zip(&regions) {
         let code = row.get("kode");
         if code.is_empty() || code.chars().count() > 64 {
-            errors.push(row.number, "kode wajib diisi, maksimal 64 karakter");
+            errors.push(row.number, "kode is required, at most 64 characters");
         } else if !seen.insert(code) {
-            errors.push(row.number, format!("kode {code} muncul dua kali"));
+            errors.push(row.number, format!("code {code} appears twice"));
         }
         if unknown.contains(region) {
             errors.push(
                 row.number,
-                format!("wilayah {region} belum ada di master wilayah"),
+                format!("region {region} does not exist in the region master data"),
             );
         } else if !info.regions.is_empty() && !agora_iam::covers(&info.regions, region) {
             errors.push(
                 row.number,
-                format!("wilayah {region} di luar wilayah kerja kegiatan"),
+                format!("region {region} is outside the campaign's work area"),
             );
         }
         let kind = match row.get("jenis").to_lowercase().replace(' ', "_") {
-            k if k.is_empty() => Some(UnitKind::RumahTangga),
+            k if k.is_empty() => Some(UnitKind::Household),
             k => UnitKind::parse(&k),
         };
         let size = match row.get("ukuran") {
@@ -209,7 +209,7 @@ pub async fn import_units(
         let (Some(kind), Some(size), Some(lat), Some(lon)) =
             (kind, size, number("lintang"), number("bujur"))
         else {
-            errors.push(row.number, "jenis, ukuran, lintang, atau bujur tidak valid");
+            errors.push(row.number, "jenis, ukuran, lintang, or bujur is not valid");
             continue;
         };
         let identity = Identity {
@@ -222,7 +222,7 @@ pub async fn import_units(
         };
         let identity = match identity.check() {
             Ok(identity) if identity.name.is_empty() => {
-                errors.push(row.number, "nama wajib diisi");
+                errors.push(row.number, "nama is required");
                 continue;
             }
             Ok(identity) => identity,
@@ -262,7 +262,7 @@ pub async fn import_units(
     )
     .execute(&cx.db)
     .await
-    .map_err(unique("Ada kode unit yang sudah dipakai di kegiatan ini."))?;
+    .map_err(unique("Some unit codes are already used in this campaign."))?;
     Ok(ImportedUnits { added: ids.len() })
 }
 
@@ -316,7 +316,7 @@ pub async fn list_units(
 
 pub async fn get_unit(cx: &Cx, id: Uuid) -> Result<Unit> {
     let mut found = open_units(cx, &[id]).await?;
-    found.remove(&id).ok_or(Error::NotFound("Unit"))
+    found.remove(&id).ok_or(Error::NotFound("The unit"))
 }
 
 pub async fn open_units(cx: &Cx, ids: &[Uuid]) -> Result<HashMap<Uuid, Unit>> {
@@ -333,7 +333,7 @@ pub async fn open_units(cx: &Cx, ids: &[Uuid]) -> Result<HashMap<Uuid, Unit>> {
         .collect()
 }
 
-/// Unit yang menjadi sasaran satu tahap pendataan, urut wilayah dan kode.
+/// Units targeted by one enumeration stage, ordered by region and code.
 pub async fn stage_units(cx: &Cx, stage: &StageInfo, reach: &[String]) -> Result<Vec<UnitRef>> {
     Ok(sqlx::query_as!(
         UnitRef,
@@ -348,7 +348,7 @@ pub async fn stage_units(cx: &Cx, stage: &StageInfo, reach: &[String]) -> Result
     .await?)
 }
 
-/// Unit yang nama dan wilayahnya sama persis; `None` bila tidak ada atau lebih dari satu.
+/// The unit whose name and region match exactly; `None` if there is none or more than one.
 pub async fn match_unit(cx: &Cx, campaign: Uuid, region: &str, name: &str) -> Result<Option<Uuid>> {
     let found = sqlx::query_scalar!(
         "SELECT id FROM listing.unit
@@ -369,8 +369,8 @@ mod tests {
     use super::*;
 
     #[test]
-    fn jarak_dan_normalisasi() {
-        // Monas ke Gedung Sate, sekitar 119 km garis lurus.
+    fn distance_and_normalisation() {
+        // Monas to Gedung Sate, about 119 km in a straight line.
         let km = distance_m((-6.1754, 106.8272), (-6.9025, 107.6188)) / 1000.0;
         assert!((118.0..121.0).contains(&km), "{km}");
         assert_eq!(normalize("  Jl. Mawar,No.5 "), "jl mawar no 5");

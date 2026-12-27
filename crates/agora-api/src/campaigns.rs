@@ -1,4 +1,4 @@
-//! `/v1/campaigns`, `/v1/stages`: kegiatan, tahap, target, dan daftar unit.
+//! `/v1/campaigns`, `/v1/stages`: campaigns, stages, targets, and unit lists.
 
 use agora_campaign::{
     Campaign, CampaignStatus, CampaignSummary, NewCampaign, StageInput, Target, UpdateCampaign,
@@ -18,14 +18,14 @@ use uuid::Uuid;
 
 use crate::{AppState, auth::Member, error::ApiError};
 
-/// Yang boleh membuka halaman kegiatan.
+/// Who may open the campaign pages.
 pub const VIEWERS: [Role; 4] = [
-    Role::ManajerKegiatan,
-    Role::Metodolog,
-    Role::Pengawas,
-    Role::Analis,
+    Role::CampaignManager,
+    Role::Methodologist,
+    Role::Supervisor,
+    Role::Analyst,
 ];
-const MANAGER: [Role; 1] = [Role::ManajerKegiatan];
+const MANAGER: [Role; 1] = [Role::CampaignManager];
 
 pub fn router() -> OpenApiRouter<AppState> {
     OpenApiRouter::new()
@@ -51,10 +51,10 @@ pub struct CsvBody {
 
 #[derive(Deserialize, IntoParams)]
 pub struct UnitQuery {
-    /// Awalan kode wilayah.
+    /// Region code prefix.
     #[serde(default)]
     region: String,
-    /// Potongan kode unit.
+    /// Part of a unit code.
     #[serde(default)]
     q: String,
     #[serde(default)]
@@ -67,8 +67,8 @@ async fn list(
     State(state): State<AppState>,
     member: Member,
 ) -> Result<Json<Vec<CampaignSummary>>, ApiError> {
-    let actor = member.need(&[&VIEWERS[..], &[Role::AdminSistem]].concat())?;
-    let only = if member.0.has_role(Role::AdminSistem) {
+    let actor = member.need(&[&VIEWERS[..], &[Role::SystemAdmin]].concat())?;
+    let only = if member.0.has_role(Role::SystemAdmin) {
         None
     } else {
         agora_iam::visible_campaigns(&state.cx, &member.0, &VIEWERS).await?
@@ -129,7 +129,7 @@ async fn set_status(
     Json(body): Json<SetStatus>,
 ) -> Result<Json<Campaign>, ApiError> {
     member.reach(&state, id, &MANAGER).await?;
-    if body.status == CampaignStatus::Berjalan {
+    if body.status == CampaignStatus::Running {
         agora_response::prepare(&state.cx, id).await?;
     }
     Ok(Json(
@@ -213,8 +213,8 @@ async fn units(
     Path(id): Path<Uuid>,
     Query(query): Query<UnitQuery>,
 ) -> Result<Json<UnitPage>, ApiError> {
-    // Memuat identitas, jadi analis tidak termasuk.
-    let roles = [Role::ManajerKegiatan, Role::Metodolog, Role::Pengawas];
+    // Contains identities, so analysts are excluded.
+    let roles = [Role::CampaignManager, Role::Methodologist, Role::Supervisor];
     let reach = member.reach(&state, id, &roles).await?;
     Ok(Json(
         agora_listing::list_units(&state.cx, id, &reach, &query.region, &query.q, query.page)

@@ -1,6 +1,6 @@
 [package]
 name = "agora-campaign"
-description = "M03 Kegiatan: survei atau sensus, tahap, jadwal, target"
+description = "M03 Campaign: survey or census, stages, schedule, targets"
 version.workspace = true
 edition.workspace = true
 publish.workspace = true

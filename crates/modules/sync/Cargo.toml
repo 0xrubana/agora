@@ -1,6 +1,6 @@
 [package]
 name = "agora-sync"
-description = "M10 Sinkronisasi: paket kerja, kirim ulang, konflik"
+description = "M10 Synchronisation: work packages, resending, conflicts"
 version.workspace = true
 edition.workspace = true
 publish.workspace = true

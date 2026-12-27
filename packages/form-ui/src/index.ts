@@ -4,6 +4,6 @@ export { applyChange, uuid } from './events.ts';
 export { EventQueue } from './queue.svelte.ts';
 export { default as FormFiller } from './FormFiller.svelte';
 
-import type { Isian } from './types.ts';
+import type { Answers } from './types.ts';
 
-export const emptyAnswers = (): Isian => ({ nilai: {}, baris: {}, alasan: {} });
+export const emptyAnswers = (): Answers => ({ values: {}, rows: {}, reasons: {} });

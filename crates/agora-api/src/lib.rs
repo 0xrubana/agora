@@ -1,4 +1,4 @@
-//! Rute Axum dan perakitan modul.
+//! Axum routes and module assembly.
 
 mod assignments;
 mod audit;
@@ -42,7 +42,7 @@ use utoipa_axum::{router::OpenApiRouter, routes};
 
 pub static MIGRATOR: sqlx::migrate::Migrator = sqlx::migrate!("../../migrations");
 
-/// Cukup untuk unggahan CSV 100.000 baris.
+/// Enough for a CSV upload of 100,000 rows.
 const MAX_BODY: usize = 32 * 1024 * 1024;
 
 #[derive(Clone)]
@@ -93,7 +93,7 @@ fn assemble() -> (Router<AppState>, utoipa::openapi::OpenApi) {
         .get_or_insert_default()
         .add_security_scheme("sesi", SecurityScheme::Http(scheme));
     doc.security = Some(vec![SecurityRequirement::new("sesi", [""; 0])]);
-    // Semua galat berbentuk sama, jadi cukup ditulis sekali di sini.
+    // All errors share one shape, so it is declared once here.
     for item in doc.paths.paths.values_mut() {
         let operations = [
             &mut item.get,
@@ -119,7 +119,7 @@ pub fn openapi() -> utoipa::openapi::OpenApi {
     assemble().1
 }
 
-/// Rakit seluruh rute.
+/// Assembles every route.
 pub fn app(state: AppState) -> Router {
     let (router, doc) = assemble();
     router
@@ -130,16 +130,16 @@ pub fn app(state: AppState) -> Router {
         .with_state(state)
 }
 
-/// Pemilik permintaan baru diketahui setelah sesinya diperiksa; `auth` dan `cawi` lalu
-/// mempersempitnya ke satu organisasi.
+/// The owner of a request is only known once its session has been checked; `auth` and `cawi` then
+/// narrow it to one organisation.
 async fn isolate(request: Request, next: Next) -> Response {
     tenant::system(next.run(request)).await
 }
 
-/// Mencatat setiap perubahan yang berhasil oleh pengguna internal. Isi permintaan tidak ikut,
-/// karena bisa memuat identitas.
+/// Records every successful change by an internal user. The request body is left out because it may
+/// contain identities.
 async fn record(State(state): State<AppState>, mut request: Request, next: Next) -> Response {
-    // Isian dan draf disimpan terus-menerus dan sudah punya riwayat sendiri.
+    // Responses and drafts are saved continuously and have their own history.
     const SKIPPED: [&str; 4] = [
         "/v1/sync/push",
         "/v1/responses/{id}/events",
@@ -162,7 +162,7 @@ async fn record(State(state): State<AppState>, mut request: Request, next: Next)
     if let Some(actor) = who.0.get().filter(|_| response.status().is_success()) {
         let detail = serde_json::json!({});
         if let Err(e) = agora_notify::audit(&state.cx, *actor, &action, &target, detail).await {
-            eprintln!("agora-api: catatan audit gagal: {e}");
+            eprintln!("agora-api: audit log failed: {e}");
         }
     }
     response
@@ -176,7 +176,7 @@ async fn health() -> Json<Health> {
     })
 }
 
-/// Unit sasaran satu tahap yang berada dalam jangkauan.
+/// Target units of one stage that are within scope.
 async fn stage_units(
     state: &AppState,
     stage: &agora_campaign::StageInfo,
@@ -185,21 +185,22 @@ async fn stage_units(
     Ok(agora_sample::stage_units(&state.cx, stage, reach).await?)
 }
 
-/// Mengirim dokumen, lalu menjalankan pemeriksaan mutu.
+/// Submits a document, then runs the quality checks.
 async fn submit(
     state: &AppState,
     id: uuid::Uuid,
     author: agora_response::Author,
 ) -> Result<(), error::ApiError> {
     let messages = agora_response::submit(&state.cx, id, author).await?;
-    // Dokumennya sudah diterima. Pemeriksaan yang gagal dicatat, bukan menggagalkan kiriman.
+    // The document has already been accepted. A failed check is logged rather than failing the
+    // submission.
     let check = async {
         let doc = agora_response::get(&state.cx, id).await?;
         let campaign = agora_campaign::get(&state.cx, doc.org_id, doc.campaign_id).await?;
         agora_quality::inspect(&state.cx, id, &messages, &campaign.thresholds).await
     };
     if let Err(e) = check.await {
-        eprintln!("agora-api: pemeriksaan mutu {id}: {e}");
+        eprintln!("agora-api: quality check {id}: {e}");
     }
     Ok(())
 }

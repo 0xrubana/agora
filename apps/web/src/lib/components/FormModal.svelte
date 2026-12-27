@@ -3,7 +3,7 @@
 	import { enhance } from '$app/forms';
 	import X from '@lucide/svelte/icons/x';
 
-	/** Tombol yang membuka formulir. Galat tampil di dalamnya; setelah berhasil, tertutup sendiri. */
+	/** A button that opens a form. Errors appear inside it; it closes by itself on success. */
 	let {
 		label,
 		title = label,
@@ -64,8 +64,8 @@
 				error = '';
 				return async ({ result, update }) => {
 					busy = false;
-					if (result.type === 'failure') error = String(result.data?.error ?? 'Permintaan tidak bisa diproses.');
-					else if (result.type === 'error') error = 'Server tidak bisa dihubungi. Coba lagi.';
+					if (result.type === 'failure') error = String(result.data?.error ?? 'The request cannot be processed.');
+					else if (result.type === 'error') error = 'The server cannot be reached. Try again.';
 					else {
 						dialog?.close();
 						await update();

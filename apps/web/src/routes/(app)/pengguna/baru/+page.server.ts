@@ -2,7 +2,7 @@ import { fail } from '@sveltejs/kit';
 import { messageOf, unwrap } from '#lib/server/api.ts';
 import { readUser } from '#lib/server/form.ts';
 
-// Hanya untuk memastikan yang membuka halaman ini berhak mengelola pengguna.
+// Only makes sure whoever opens this page may manage users.
 export const load = async ({ locals }) => {
 	unwrap(await locals.api.GET('/v1/users'));
 };

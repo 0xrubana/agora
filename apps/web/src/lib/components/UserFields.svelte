@@ -5,7 +5,7 @@
 	import Field from './Field.svelte';
 
 	let { user, isNew = false }: { user: Schemas['UpdateUser']; isNew?: boolean } = $props();
-	// Hanya superadmin yang bisa memberikan peran superadmin.
+	// Only a superadmin can grant the superadmin role.
 	const roles = $derived(ROLES.filter((r) => r.id !== 'superadmin' || page.data.me?.roles.includes('superadmin')));
 </script>
 

@@ -7,7 +7,7 @@ import { clearSession, readToken } from '#lib/server/session.ts';
 
 const NEXT_STEP = { kode: '/kode', ganti_sandi: '/ganti-sandi', aktifkan_dua_faktor: '/dua-faktor' } as const;
 
-// Hak akses per peran diperiksa oleh API. Di sini hanya status masuk.
+// Role permissions are checked by the API. Only the signed-in state is checked here.
 export const handle: Handle = async ({ event, resolve }) => {
 	const token = readToken(event.cookies);
 	event.locals.api = createApiClient(AGORA_API_URL, token);
@@ -19,7 +19,7 @@ export const handle: Handle = async ({ event, resolve }) => {
 		const me = await event.locals.api.GET('/v1/auth/me').catch(() => null);
 		if (me?.data) event.locals.user = { ...me.data, roles: effectiveRoles(me.data.roles) };
 		else if (me?.response.status === 401) clearSession(event.cookies);
-		else error(503, 'Server AGORA tidak bisa dihubungi. Coba lagi sebentar.');
+		else error(503, 'The AGORA server cannot be reached. Try again shortly.');
 	}
 
 	const route = event.route.id;

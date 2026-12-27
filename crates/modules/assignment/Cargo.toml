@@ -1,6 +1,6 @@
 [package]
 name = "agora-assignment"
-description = "M08 Penugasan: pembagian blok dan unit ke petugas, pengalihan"
+description = "M08 Assignment: distributing blocks and units to workers, transfers"
 version.workspace = true
 edition.workspace = true
 publish.workspace = true

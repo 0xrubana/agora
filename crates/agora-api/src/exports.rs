@@ -1,4 +1,4 @@
-//! `/v1/campaigns/{id}/exports`: permintaan, izin, dan unduhan data.
+//! `/v1/campaigns/{id}/exports`: data requests, approvals, and downloads.
 
 use agora_export::{ExportRequest, Job};
 use agora_iam::{Actor, Error, Role};
@@ -18,7 +18,7 @@ use uuid::Uuid;
 
 use crate::{AppState, auth::Member, error::ApiError};
 
-const EXPORTERS: [Role; 3] = [Role::Analis, Role::ManajerKegiatan, Role::Metodolog];
+const EXPORTERS: [Role; 3] = [Role::Analyst, Role::CampaignManager, Role::Methodologist];
 
 pub fn router() -> OpenApiRouter<AppState> {
     OpenApiRouter::new()
@@ -51,7 +51,7 @@ pub struct ExportDecision {
     approve: bool,
 }
 
-/// Ekspor memuat seluruh wilayah, jadi cakupannya juga harus seluruh wilayah.
+/// An export covers every region, so the caller's scope must too.
 async fn check(
     state: &AppState,
     member: &Member,
@@ -61,7 +61,7 @@ async fn check(
     let reach = member.reach(state, id, roles).await?;
     if !agora_iam::covers(&reach, "") {
         return Err(Error::Conflict(
-            "Ekspor memuat seluruh wilayah, sedangkan akses Anda hanya sebagian.".into(),
+            "An export covers every region, while your access is limited to some.".into(),
         )
         .into());
     }
@@ -99,9 +99,9 @@ async fn request(
     let actor = check(&state, &member, id, &EXPORTERS).await?;
     let stage = agora_campaign::stage_info(&state.cx, actor.org_id, body.stage_id).await?;
     if stage.campaign_id != id {
-        return Err(Error::NotFound("Tahap").into());
+        return Err(Error::NotFound("The stage").into());
     }
-    let approved = member.0.has_role(Role::ManajerKegiatan);
+    let approved = member.0.has_role(Role::CampaignManager);
     let id = agora_export::request(&state.cx, actor, &stage, body.request, approved).await?;
     Ok(Json(Created { id }))
 }
@@ -114,12 +114,13 @@ async fn decide(
     Path((id, job)): Path<(Uuid, Uuid)>,
     Json(body): Json<ExportDecision>,
 ) -> Result<StatusCode, ApiError> {
-    let actor = check(&state, &member, id, &[Role::ManajerKegiatan]).await?;
+    let actor = check(&state, &member, id, &[Role::CampaignManager]).await?;
     agora_export::decide(&state.cx, actor, id, job, body.approve).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
-/// Berkas terbatas dan rahasia hanya untuk pemintanya. Setiap unduhan dicatat.
+/// Restricted and confidential files are only for whoever requested them. Every download is
+/// recorded.
 #[utoipa::path(get, path = "/v1/campaigns/{id}/exports/{job}/file", operation_id = "download_export",
     params(("id" = Uuid, Path), ("job" = Uuid, Path)),
     responses((status = 200, body = Vec<u8>, content_type = "application/zip")))]
@@ -130,7 +131,7 @@ async fn download(
 ) -> Result<Response, ApiError> {
     let actor = check(&state, &member, id, &EXPORTERS).await?;
     let (job, bytes) = agora_export::download(&state.cx, id, job).await?;
-    if job.level != agora_export::Level::Umum && job.requested_by != actor.user_id {
+    if job.level != agora_export::Level::Public && job.requested_by != actor.user_id {
         return Err(ApiError::Forbidden);
     }
     let detail = serde_json::json!({ "tingkat": job.level, "keperluan": job.purpose });

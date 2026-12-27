@@ -1,6 +1,6 @@
-//! M01 Akses dan organisasi: akun, peran, cakupan wilayah, sesi, perangkat.
+//! M01 Access and organisation: accounts, roles, region scopes, sessions, devices.
 //!
-//! Modul lain hanya boleh memanggil antarmuka publik crate ini, bukan tabelnya.
+//! Other modules may only call this crate's public interface, never its tables.
 
 pub mod common;
 mod password;
@@ -31,44 +31,51 @@ use uuid::Uuid;
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum Role {
-    /// Memiliki semua peran lain, tanpa batasan kegiatan atau wilayah.
+    /// Holds every other role, without campaign or region limits.
     Superadmin,
-    AdminSistem,
-    ManajerKegiatan,
-    PerancangKuesioner,
-    Metodolog,
-    Pengawas,
-    Petugas,
-    Analis,
+    #[serde(rename = "admin_sistem")]
+    SystemAdmin,
+    #[serde(rename = "manajer_kegiatan")]
+    CampaignManager,
+    #[serde(rename = "perancang_kuesioner")]
+    QuestionnaireDesigner,
+    #[serde(rename = "metodolog")]
+    Methodologist,
+    #[serde(rename = "pengawas")]
+    Supervisor,
+    #[serde(rename = "petugas")]
+    FieldWorker,
+    #[serde(rename = "analis")]
+    Analyst,
 }
 
 impl Role {
     const ALL: [Role; 8] = [
         Role::Superadmin,
-        Role::AdminSistem,
-        Role::ManajerKegiatan,
-        Role::PerancangKuesioner,
-        Role::Metodolog,
-        Role::Pengawas,
-        Role::Petugas,
-        Role::Analis,
+        Role::SystemAdmin,
+        Role::CampaignManager,
+        Role::QuestionnaireDesigner,
+        Role::Methodologist,
+        Role::Supervisor,
+        Role::FieldWorker,
+        Role::Analyst,
     ];
 
     fn parse(name: &str) -> Option<Role> {
         Role::ALL.into_iter().find(|r| r.as_str() == name)
     }
 
-    /// Nama di basis data; sama dengan bentuk JSON.
+    /// Name in the database; same as the JSON form.
     fn as_str(self) -> &'static str {
         match self {
             Role::Superadmin => "superadmin",
-            Role::AdminSistem => "admin_sistem",
-            Role::ManajerKegiatan => "manajer_kegiatan",
-            Role::PerancangKuesioner => "perancang_kuesioner",
-            Role::Metodolog => "metodolog",
-            Role::Pengawas => "pengawas",
-            Role::Petugas => "petugas",
-            Role::Analis => "analis",
+            Role::SystemAdmin => "admin_sistem",
+            Role::CampaignManager => "manajer_kegiatan",
+            Role::QuestionnaireDesigner => "perancang_kuesioner",
+            Role::Methodologist => "metodolog",
+            Role::Supervisor => "pengawas",
+            Role::FieldWorker => "petugas",
+            Role::Analyst => "analis",
         }
     }
 }
@@ -94,7 +101,7 @@ impl User {
     }
 }
 
-/// Baris kueri sebelum nama peran diterjemahkan.
+/// Query row before role names are translated.
 struct UserRow {
     id: Uuid,
     org_id: Uuid,
@@ -124,25 +131,25 @@ impl From<UserRow> for User {
 
 #[derive(Debug, thiserror::Error)]
 pub enum IamError {
-    #[error("Email atau kata sandi salah.")]
+    #[error("Wrong email or password.")]
     InvalidCredentials,
-    #[error("Terlalu banyak percobaan. Coba lagi dalam 15 menit.")]
+    #[error("Too many attempts. Try again in 15 minutes.")]
     TooManyAttempts,
-    #[error("Kata sandi saat ini salah.")]
+    #[error("The current password is wrong.")]
     WrongPassword,
     #[error("{0}")]
     Invalid(&'static str),
-    #[error("Email sudah dipakai akun lain.")]
+    #[error("The email is already used by another account.")]
     EmailTaken,
-    #[error("Harus ada paling sedikit satu admin sistem yang aktif.")]
+    #[error("There must be at least one active system admin.")]
     LastAdmin,
-    #[error("Untuk akun sendiri, gunakan menu ganti kata sandi.")]
+    #[error("For your own account, use the change password menu.")]
     OwnPassword,
-    #[error("Pengguna tidak ditemukan.")]
+    #[error("The user was not found.")]
     NotFound,
     #[error(transparent)]
     Database(#[from] sqlx::Error),
-    #[error("kesalahan internal: {0}")]
+    #[error("internal error: {0}")]
     Internal(String),
 }
 
@@ -156,6 +163,6 @@ fn normalize_email(email: &str) -> Result<String, IamError> {
     if valid {
         Ok(email)
     } else {
-        Err(IamError::Invalid("Alamat email tidak valid."))
+        Err(IamError::Invalid("The email address is not valid."))
     }
 }

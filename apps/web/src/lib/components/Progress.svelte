@@ -2,7 +2,7 @@
 	import type { Schemas } from '@agora/api-client';
 	import { num, percent } from '#lib/format.ts';
 
-	/** Kemajuan terhadap target. Garis tegak menandai posisi yang diharapkan hari ini. */
+	/** Progress towards the target. The vertical line marks where it should be today. */
 	let { counts, expected, name }: { counts: Schemas['Counts']; expected?: number; name: string } = $props();
 	const whole = $derived(Math.max(counts.target, counts.total, 1));
 	const parts = $derived(

@@ -1,75 +1,75 @@
-//! Menjalankan skenario `uji` yang tersimpan bersama kuesioner.
+//! Runs the `uji` scenarios stored with the questionnaire.
 
 use serde::Serialize;
 use serde_json::json;
 
 use crate::check::{Form, Ty};
 use crate::date;
-use crate::eval::{BarisIsian, Eval, Isian, Jawaban, Show, V};
-use crate::model::{Baris, HalHarap, NilaiUji, Uji};
+use crate::eval::{Answer, AnswerRow, Answers, Eval, Show, V};
+use crate::model::{Expected, Row, Scenario, ScenarioValue};
 use crate::printer::{row_text, value_text};
 use crate::view::same;
 
 #[derive(Clone, Debug, Serialize)]
-pub struct HasilUji {
-    pub nama: String,
-    pub lulus: bool,
-    pub masalah: Vec<String>,
+pub struct ScenarioResult {
+    pub name: String,
+    pub passed: bool,
+    pub problems: Vec<String>,
 }
 
-pub fn run(form: &Form) -> Vec<HasilUji> {
+pub fn run(form: &Form) -> Vec<ScenarioResult> {
     form.model
-        .uji
+        .scenarios
         .iter()
         .map(|test| {
             let problems = run_one(form, test);
-            HasilUji {
-                nama: test.nama.clone(),
-                lulus: problems.is_empty(),
-                masalah: problems,
+            ScenarioResult {
+                name: test.name.clone(),
+                passed: problems.is_empty(),
+                problems,
             }
         })
         .collect()
 }
 
 fn var(form: &Form, code: &str) -> usize {
-    let vars = &form.model.variabel;
+    let vars = &form.model.variables;
     vars.iter()
-        .position(|v| v.kode == code)
-        .expect("kode skenario sudah diperiksa")
+        .position(|v| v.code == code)
+        .expect("scenario codes were checked")
 }
 
-fn answers(form: &Form, test: &Uji) -> Isian {
-    let mut answers = Isian::default();
-    for fill in &test.isi {
-        let values = match &fill.baris {
-            None => &mut answers.nilai,
+fn answers(form: &Form, test: &Scenario) -> Answers {
+    let mut answers = Answers::default();
+    for fill in &test.fills {
+        let values = match &fill.row {
+            None => &mut answers.values,
             Some(at) => {
-                let roster = form.model.roster.iter().find(|r| r.kode == at.roster);
-                let id = roster.expect("roster skenario sudah diperiksa").id.clone();
-                let rows = answers.baris.entry(id).or_default();
-                // Baris yang dilewati tetap ada, tetapi kosong.
-                for index in rows.len()..=at.urutan {
-                    rows.push(BarisIsian {
-                        kunci: index.to_string(),
+                let roster = form.model.roster.iter().find(|r| r.code == at.roster);
+                let id = roster.expect("scenario rosters were checked").id.clone();
+                let rows = answers.rows.entry(id).or_default();
+                // Skipped rows still exist, but are empty.
+                for index in rows.len()..=at.index {
+                    rows.push(AnswerRow {
+                        key: index.to_string(),
                         ..Default::default()
                     });
                 }
-                &mut rows[at.urutan].nilai
+                &mut rows[at.index].values
             }
         };
-        for (code, value) in &fill.nilai {
-            let id = form.model.variabel[var(form, code)].id.clone();
+        for (code, value) in &fill.values {
+            let id = form.model.variables[var(form, code)].id.clone();
             values.insert(
                 id,
                 match value {
-                    // Pilihan dan bilangan bulat ditulis tanpa koma.
-                    NilaiUji::Angka(n) if n.fract() == 0.0 => Jawaban::Isi(json!(*n as i64)),
-                    NilaiUji::Angka(n) => Jawaban::Isi(json!(n)),
-                    NilaiUji::Teks(text) => Jawaban::Isi(json!(text)),
-                    NilaiUji::Ganda(codes) => Jawaban::Isi(json!(codes)),
-                    NilaiUji::Baris(row) => Jawaban::Isi(json!(row.urutan.to_string())),
-                    NilaiUji::Status(status) => Jawaban::Status(status.clone()),
+                    // Choices and integers are written without decimals.
+                    ScenarioValue::Number(n) if n.fract() == 0.0 => Answer::Value(json!(*n as i64)),
+                    ScenarioValue::Number(n) => Answer::Value(json!(n)),
+                    ScenarioValue::Text(text) => Answer::Value(json!(text)),
+                    ScenarioValue::Multi(codes) => Answer::Value(json!(codes)),
+                    ScenarioValue::Row(row) => Answer::Value(json!(row.index.to_string())),
+                    ScenarioValue::Status(status) => Answer::Status(status.clone()),
                 },
             );
         }
@@ -77,54 +77,62 @@ fn answers(form: &Form, test: &Uji) -> Isian {
     answers
 }
 
-fn run_one(form: &Form, test: &Uji) -> Vec<String> {
+fn run_one(form: &Form, test: &Scenario) -> Vec<String> {
     let answers = answers(form, test);
     let eval = Eval::new(form, &answers);
     let mut problems = vec![];
-    // Isian yang tidak bisa dibaca berarti skenarionya sendiri keliru.
+    // An answer that cannot be read means the scenario itself is wrong.
     for (var, row, text) in &eval.problems {
-        let v = &form.model.variabel[*var];
-        let at = v.roster.as_ref().map(|r| format!(" pada {r}[{row}]"));
-        problems.push(format!("Isi {}{}: {text}", v.kode, at.unwrap_or_default()));
+        let v = &form.model.variables[*var];
+        let at = v.roster.as_ref().map(|r| format!(" at {r}[{row}]"));
+        problems.push(format!(
+            "Setting {}{}: {text}",
+            v.code,
+            at.unwrap_or_default()
+        ));
     }
-    for expected in &test.harap {
-        let row = expected.baris.as_ref().map(|b| b.urutan);
-        let at = |row: &Option<Baris>| {
+    for expected in &test.expect {
+        let row = expected.row.as_ref().map(|b| b.index);
+        let at = |row: &Option<Row>| {
             row.as_ref()
-                .map_or(String::new(), |r| format!(" pada {}", row_text(r)))
+                .map_or(String::new(), |r| format!(" at {}", row_text(r)))
         };
-        let at = at(&expected.baris);
-        match &expected.hal {
-            HalHarap::Rule { kode, muncul } => {
+        let at = at(&expected.row);
+        match &expected.expected {
+            Expected::Rule { code, triggered } => {
                 let fired = eval.fired.iter().any(|f| {
-                    form.model.rule[f.rule].kode == *kode && row.is_none_or(|row| row == f.row)
+                    form.model.rules[f.rule].code == *code && row.is_none_or(|row| row == f.row)
                 });
-                if fired != *muncul {
-                    let found = if fired { "berbunyi" } else { "tidak berbunyi" };
-                    problems.push(format!("{kode} {found}{at}."));
+                if fired != *triggered {
+                    let found = if fired {
+                        "triggered"
+                    } else {
+                        "did not trigger"
+                    };
+                    problems.push(format!("{code} {found}{at}."));
                 }
             }
-            HalHarap::Pertanyaan { variabel, tampil } => {
-                let index = var(form, variabel);
+            Expected::Question { variable, visible } => {
+                let index = var(form, variable);
                 let shown = eval.shown[index].get(row.unwrap_or(0));
                 let shown = shown.is_some_and(|s| *s != Show::Hidden);
-                if shown != *tampil {
-                    let found = if shown { "tampil" } else { "tidak tampil" };
-                    problems.push(format!("{variabel} {found}{at}."));
+                if shown != *visible {
+                    let found = if shown { "is shown" } else { "is not shown" };
+                    problems.push(format!("{variable} {found}{at}."));
                 }
             }
-            HalHarap::Nilai { variabel, sama } => {
-                let index = var(form, variabel);
+            Expected::Value { variable, equals } => {
+                let index = var(form, variable);
                 let row = row.unwrap_or(0);
                 let Some(found) = eval.vals[index].get(row) else {
-                    problems.push(format!("Baris{at} tidak ada."));
+                    problems.push(format!("Row{at} does not exist."));
                     continue;
                 };
-                let wanted = match sama {
-                    // Status khusus: cukup dibandingkan dengan jawabannya.
-                    Some(NilaiUji::Status(status)) => {
-                        if eval.answer(index, row) != Some(&Jawaban::Status(status.clone())) {
-                            problems.push(format!("{variabel} bukan {status}{at}."));
+                let wanted = match equals {
+                    // Special status: comparing with the answer is enough.
+                    Some(ScenarioValue::Status(status)) => {
+                        if eval.answer(index, row) != Some(&Answer::Status(status.clone())) {
+                            problems.push(format!("{variable} is not {status}{at}."));
                         }
                         continue;
                     }
@@ -132,15 +140,15 @@ fn run_one(form: &Form, test: &Uji) -> Vec<String> {
                     None => None,
                 };
                 if !same(found, wanted.as_ref()) {
-                    let wanted = sama
+                    let wanted = equals
                         .as_ref()
-                        .map_or("belum diketahui".to_owned(), value_text);
+                        .map_or("not known yet".to_owned(), value_text);
                     let found = match found {
                         crate::eval::Val::Known(_) => eval.display(index, row),
-                        _ => "belum diketahui".to_owned(),
+                        _ => "not known yet".to_owned(),
                     };
                     problems.push(format!(
-                        "{variabel}{at} seharusnya {wanted}, hasilnya {found}."
+                        "{variable}{at} should be {wanted}, but is {found}."
                     ));
                 }
             }
@@ -149,16 +157,16 @@ fn run_one(form: &Form, test: &Uji) -> Vec<String> {
     problems
 }
 
-fn expected_value(form: &Form, var: usize, value: &NilaiUji) -> Option<V> {
+fn expected_value(form: &Form, var: usize, value: &ScenarioValue) -> Option<V> {
     Some(match value {
-        NilaiUji::Angka(n) => V::Num(*n),
-        NilaiUji::Teks(text) => match form.vars[var].ty {
+        ScenarioValue::Number(n) => V::Num(*n),
+        ScenarioValue::Text(text) => match form.vars[var].ty {
             Ty::Date => V::Date(date::parse(text)?),
             Ty::Opaque => V::Opaque,
             _ => V::Text(text.trim().into()),
         },
-        NilaiUji::Ganda(codes) => V::Multi(codes.clone()),
-        NilaiUji::Baris(row) => V::Row(row.urutan),
-        NilaiUji::Status(_) => return None,
+        ScenarioValue::Multi(codes) => V::Multi(codes.clone()),
+        ScenarioValue::Row(row) => V::Row(row.index),
+        ScenarioValue::Status(_) => return None,
     })
 }

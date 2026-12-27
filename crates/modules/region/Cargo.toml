@@ -1,6 +1,6 @@
 [package]
 name = "agora-region"
-description = "M02 Wilayah dan referensi: hierarki wilayah, blok sensus, poligon, klasifikasi"
+description = "M02 Regions and references: region hierarchy, census blocks, polygons, classifications"
 version.workspace = true
 edition.workspace = true
 publish.workspace = true

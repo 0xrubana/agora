@@ -1,4 +1,4 @@
-//! Tautan responden dari sisi manajer: undangan, tautan generik, dan antrean pencocokan.
+//! Respondent links from the manager's side: invitations, generic links, and the matching queue.
 
 use std::collections::HashMap;
 
@@ -20,8 +20,8 @@ use uuid::Uuid;
 
 use crate::{AppState, auth::Member, error::ApiError};
 
-const MANAGER: [Role; 1] = [Role::ManajerKegiatan];
-const HANDLERS: [Role; 2] = [Role::ManajerKegiatan, Role::Pengawas];
+const MANAGER: [Role; 1] = [Role::CampaignManager];
+const HANDLERS: [Role; 2] = [Role::CampaignManager, Role::Supervisor];
 
 pub fn router() -> OpenApiRouter<AppState> {
     OpenApiRouter::new()
@@ -53,7 +53,7 @@ pub struct Invited {
     created: u64,
 }
 
-/// Satu baris berkas undangan, untuk dicetak menjadi surat.
+/// One row of the invitation file, to be printed as a letter.
 #[derive(Serialize, ToSchema)]
 pub struct InvitationRow {
     #[serde(flatten)]
@@ -67,23 +67,23 @@ pub struct InvitationRow {
 
 #[derive(Deserialize, ToSchema)]
 pub struct SendEmail {
-    /// Alamat dasar halaman responden, misalnya `https://isi.contoh.id`.
+    /// Base address of the respondent pages, for example `https://isi.contoh.id`.
     base_url: String,
     subject: String,
-    /// Boleh memuat {nama}, {tautan}, {kode}, dan {batas}.
+    /// May contain {nama}, {tautan}, {kode}, and {batas}.
     body: String,
 }
 
 #[derive(Serialize, ToSchema)]
 pub struct SentEmail {
     queued: usize,
-    /// Undangan yang belum selesai tetapi unitnya tidak punya email.
+    /// Unfinished invitations whose unit has no email.
     without_email: usize,
 }
 
 #[derive(Deserialize, ToSchema)]
 pub struct Decide {
-    /// Kode unit yang cocok; kosong untuk menyimpan isian terpisah.
+    /// Code of the matching unit; empty to keep the response separate.
     unit_code: Option<String>,
 }
 
@@ -98,7 +98,7 @@ async fn list(
     let (_, reach) = member.stage(&state, id, &MANAGER).await?;
     let mut links =
         agora_response::list_links(&state.cx, id, query.kind, &reach, query.page).await?;
-    // Undangan dikenali dari unitnya.
+    // An invitation is identified by its unit.
     let ids: Vec<Uuid> = links.iter().filter_map(|l| l.unit_id).collect();
     let units = agora_listing::open_units(&state.cx, &ids).await?;
     for link in &mut links {
@@ -136,7 +136,7 @@ async fn invite(
     let units = crate::stage_units(&state, &stage, &reach).await?;
     if units.is_empty() {
         return Err(Error::Conflict(
-            "Belum ada unit untuk diundang. Unggah daftar unit dulu.".into(),
+            "There are no units to invite yet. Upload the unit list first.".into(),
         )
         .into());
     }
@@ -195,10 +195,10 @@ async fn email(
 ) -> Result<Json<SentEmail>, ApiError> {
     let (stage, reach) = member.stage(&state, id, &MANAGER).await?;
     stage.require_running()?;
-    let subject = agora_iam::common::line(&body.subject, "Judul email", 200)?;
-    let text = agora_iam::common::paragraph(&body.body, "Isi email", 5000)?;
+    let subject = agora_iam::common::line(&body.subject, "Email subject", 200)?;
+    let text = agora_iam::common::paragraph(&body.body, "Email body", 5000)?;
     if !text.contains("{tautan}") {
-        return Err(Error::Invalid("Isi email harus memuat {tautan}.".into()).into());
+        return Err(Error::Invalid("The email body must contain {tautan}.".into()).into());
     }
     let base = body.base_url.trim_end_matches('/');
     let items = rows(&state, &stage, &reach, true).await?;
@@ -210,7 +210,7 @@ async fn email(
             subject: subject.clone(),
             body: text
                 .replace("{tautan}", &format!("{base}/u/{}", r.invitation.token))
-                .replace("{kode}", &r.invitation.code)
+                .replace("{code}", &r.invitation.code)
                 .replace("{batas}", &until.to_string())
                 .replace("{nama}", &r.name),
         }
@@ -299,7 +299,7 @@ async fn decide(
                 .into_iter()
                 .find(|u| u.code.eq_ignore_ascii_case(code));
             let unit = unit.ok_or_else(|| {
-                Error::Invalid(format!("Kode unit {code} tidak ada di sasaran tahap ini."))
+                Error::Invalid(format!("Unit code {code} is not a target of this stage."))
             })?;
             Some((unit.id, unit.region_code))
         }
