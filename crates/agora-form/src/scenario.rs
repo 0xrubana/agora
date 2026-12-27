@@ -84,18 +84,14 @@ fn run_one(form: &Form, test: &Scenario) -> Vec<String> {
     // An answer that cannot be read means the scenario itself is wrong.
     for (var, row, text) in &eval.problems {
         let v = &form.model.variables[*var];
-        let at = v.roster.as_ref().map(|r| format!(" at {r}[{row}]"));
-        problems.push(format!(
-            "Setting {}{}: {text}",
-            v.code,
-            at.unwrap_or_default()
-        ));
+        let at = v.roster.as_ref().map(|r| format!(" pada {r}[{row}]"));
+        problems.push(format!("Isi {}{}: {text}", v.code, at.unwrap_or_default()));
     }
     for expected in &test.expect {
         let row = expected.row.as_ref().map(|b| b.index);
         let at = |row: &Option<Row>| {
             row.as_ref()
-                .map_or(String::new(), |r| format!(" at {}", row_text(r)))
+                .map_or(String::new(), |r| format!(" pada {}", row_text(r)))
         };
         let at = at(&expected.row);
         match &expected.expected {
@@ -104,11 +100,7 @@ fn run_one(form: &Form, test: &Scenario) -> Vec<String> {
                     form.model.rules[f.rule].code == *code && row.is_none_or(|row| row == f.row)
                 });
                 if fired != *triggered {
-                    let found = if fired {
-                        "triggered"
-                    } else {
-                        "did not trigger"
-                    };
+                    let found = if fired { "berbunyi" } else { "tidak berbunyi" };
                     problems.push(format!("{code} {found}{at}."));
                 }
             }
@@ -117,7 +109,7 @@ fn run_one(form: &Form, test: &Scenario) -> Vec<String> {
                 let shown = eval.shown[index].get(row.unwrap_or(0));
                 let shown = shown.is_some_and(|s| *s != Show::Hidden);
                 if shown != *visible {
-                    let found = if shown { "is shown" } else { "is not shown" };
+                    let found = if shown { "tampil" } else { "tidak tampil" };
                     problems.push(format!("{variable} {found}{at}."));
                 }
             }
@@ -125,14 +117,14 @@ fn run_one(form: &Form, test: &Scenario) -> Vec<String> {
                 let index = var(form, variable);
                 let row = row.unwrap_or(0);
                 let Some(found) = eval.vals[index].get(row) else {
-                    problems.push(format!("Row{at} does not exist."));
+                    problems.push(format!("Baris{at} tidak ada."));
                     continue;
                 };
                 let wanted = match equals {
                     // Special status: comparing with the answer is enough.
                     Some(ScenarioValue::Status(status)) => {
                         if eval.answer(index, row) != Some(&Answer::Status(status.clone())) {
-                            problems.push(format!("{variable} is not {status}{at}."));
+                            problems.push(format!("{variable} bukan {status}{at}."));
                         }
                         continue;
                     }
@@ -142,13 +134,13 @@ fn run_one(form: &Form, test: &Scenario) -> Vec<String> {
                 if !same(found, wanted.as_ref()) {
                     let wanted = equals
                         .as_ref()
-                        .map_or("not known yet".to_owned(), value_text);
+                        .map_or("belum diketahui".to_owned(), value_text);
                     let found = match found {
                         crate::eval::Val::Known(_) => eval.display(index, row),
-                        _ => "not known yet".to_owned(),
+                        _ => "belum diketahui".to_owned(),
                     };
                     problems.push(format!(
-                        "{variable}{at} should be {wanted}, but is {found}."
+                        "{variable}{at} seharusnya {wanted}, hasilnya {found}."
                     ));
                 }
             }

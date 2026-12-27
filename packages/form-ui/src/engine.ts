@@ -13,7 +13,7 @@ export function parseForm(source: string): FullModel | null {
 	return text ? JSON.parse(text) : null;
 }
 
-/** Comments are lost. Throws if a formula has a syntax error. */
+/** Comments are lost. Throws if rumus salah tulis. */
 export const writeForm = (model: FullModel): string => print(JSON.stringify(model));
 
 export const validCode = (code: string): boolean => is_valid_code(code);

@@ -61,7 +61,7 @@ async fn check(
     let reach = member.reach(state, id, roles).await?;
     if !agora_iam::covers(&reach, "") {
         return Err(Error::Conflict(
-            "An export covers every region, while your access is limited to some.".into(),
+            "Ekspor memuat seluruh wilayah, sedangkan akses Anda hanya sebagian.".into(),
         )
         .into());
     }
@@ -99,7 +99,7 @@ async fn request(
     let actor = check(&state, &member, id, &EXPORTERS).await?;
     let stage = agora_campaign::stage_info(&state.cx, actor.org_id, body.stage_id).await?;
     if stage.campaign_id != id {
-        return Err(Error::NotFound("The stage").into());
+        return Err(Error::NotFound("Tahap").into());
     }
     let approved = member.0.has_role(Role::CampaignManager);
     let id = agora_export::request(&state.cx, actor, &stage, body.request, approved).await?;

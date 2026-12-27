@@ -3,7 +3,7 @@
 	import type { Engine } from './engine.ts';
 	import QuestionField from './QuestionField.svelte';
 	import { uuid } from './events.ts';
-	import type { Answers, Answer, MediaStore, Mode, Model, Change, Message } from './types.ts';
+	import type { Answers, Answer, MediaStore, Mode, Model, Change, Message, Variable, VisibleQuestion } from './types.ts';
 
 	let {
 		engine,
@@ -48,22 +48,22 @@
 	const variables = $derived(new Map(model.variables.map((v) => [v.id, v])));
 	const t = (text: Record<string, string> | undefined) => text?.[model.language] ?? '';
 
-	const messagesAt = (id: string): Message[] =>
+	const messagesAt = (id: string, key: string | null): Message[] =>
 		view.messages.filter(
-			(p) => p.anchor === id && (p.row ?? active?.key ?? null) === (active?.key ?? null) && (p.when === 'mengisi' || reviewed)
+			(p) => p.anchor === id && (p.row ?? key) === key && (p.when === 'mengisi' || reviewed)
 		);
 
-	function answerOf(id: string): Answer | undefined {
+	function answerOf(id: string, key: string | null): Answer | undefined {
 		if (!roster) return answers.values[id];
-		return answers.rows[roster.id]?.find((r) => r.key === active?.key)?.values[id];
+		return answers.rows[roster.id]?.find((r) => r.key === key)?.values[id];
 	}
 
-	function setAnswer(id: string, answer: Answer | undefined) {
-		const values = roster ? answers.rows[roster.id]?.find((r) => r.key === active?.key)?.values : answers.values;
+	function setAnswer(id: string, key: string | null, answer: Answer | undefined) {
+		const values = roster ? answers.rows[roster.id]?.find((r) => r.key === key)?.values : answers.values;
 		if (!values) return;
 		if (answer) values[id] = answer;
 		else delete values[id];
-		onchange?.({ kind: 'jawab', roster: roster?.id ?? null, row: roster ? (active?.key ?? null) : null, variable: id, answer: answer ?? null });
+		onchange?.({ kind: 'jawab', roster: roster?.id ?? null, row: roster ? key : null, variable: id, answer: answer ?? null });
 	}
 
 	function setReason(key: string, text: string) {
@@ -81,16 +81,16 @@
 		row = key;
 	}
 
-	function removeRow() {
+	function removeRow(key: string) {
 		if (!roster) return;
 		const rows = answers.rows[roster.id];
-		const label = active?.rows.find((r) => r.key === active.key)?.label;
-		if (!rows || !active || !confirm(`Hapus ${label} beserta semua jawabannya?`)) return;
+		const label = active?.rows.find((r) => r.key === key)?.label;
+		if (!rows || !confirm(`Hapus ${label} beserta semua jawabannya?`)) return;
 		rows.splice(
-			rows.findIndex((r) => r.key === active.key),
+			rows.findIndex((r) => r.key === key),
 			1
 		);
-		onchange?.({ kind: 'hapus_baris', roster: roster.id, row: active.key ?? '' });
+		onchange?.({ kind: 'hapus_baris', roster: roster.id, row: key });
 		row = null;
 	}
 
@@ -106,10 +106,19 @@
 			return { id: b.id, index, title: t(b.title), state, bad: !!s?.errors };
 		})
 	);
-	const questions = $derived(
-		(active?.questions ?? []).flatMap((q) => {
-			const variable = variables.get(q.id);
-			return variable ? [{ q, variable }] : [];
+	type Item = { q: VisibleQuestion; variable: Variable; key: string | null };
+	const item = (q: VisibleQuestion, key: string | null): Item[] => {
+		const variable = variables.get(q.id);
+		return variable ? [{ q, variable, key }] : [];
+	};
+	const questions = $derived((active?.questions ?? []).flatMap((q) => item(q, active?.key ?? null)));
+	const parallel = $derived(!!roster && info?.fill_order === 'paralel');
+	/** One group per question, holding every row it applies to. */
+	const groups = $derived(
+		(parallel ? (info?.questions ?? []) : []).flatMap(({ variable: code }) => {
+			const variable = model.variables.find((v) => v.code === code);
+			const items = (active?.grid ?? []).flatMap((r) => r.questions.filter((q) => q.id === variable?.id).flatMap((q) => item(q, r.key)));
+			return variable && items.length ? [{ variable, items }] : [];
 		})
 	);
 
@@ -117,6 +126,27 @@
 		view.messages.filter((p) => p.level === 'galat' || (p.ask_reason && !answers.reasons[p.key]?.trim()))
 	);
 </script>
+
+{#snippet state(r: { missing: number; errors: number })}
+	{#if r.errors}<span class="badge badge-danger">perbaiki</span>{:else if r.missing}<span class="badge">kurang {r.missing}</span>{/if}
+{/snippet}
+{#snippet field({ q, variable, key }: Item)}
+	<QuestionField
+		{model}
+		{variable}
+		question={q}
+		answer={answerOf(q.id, key)}
+		messages={messagesAt(q.id, key)}
+		reasons={answers.reasons}
+		uid={`${uid}-${key ?? ''}-${q.id}`}
+		onanswer={(a) => setAnswer(q.id, key, a)}
+		onreason={setReason}
+		rowKey={key}
+		{media}
+		{readonly}
+		{extra}
+	/>
+{/snippet}
 
 {#if info && active}
 	<div class="grid gap-5">
@@ -139,10 +169,15 @@
 			{#if info.block_mode === 'daftar_baris' && roster.concept}<p class="hint max-w-prose">{t(roster.concept)}</p>{/if}
 			<div class="flex flex-wrap gap-2">
 				{#each active.rows as r (r.key)}
-					<button type="button" class={['btn', r.key === active.key && 'btn-on']} aria-pressed={r.key === active.key} onclick={() => (row = r.key)}>
-						{r.label}
-						{#if r.errors}<span class="badge badge-danger">perbaiki</span>{:else if r.missing}<span class="badge">kurang {r.missing}</span>{/if}
-					</button>
+					{#if parallel}
+						<span class="inline-flex min-h-11 items-center gap-2 rounded-lg border border-line px-4 text-sm font-semibold">
+							{r.label}
+							{@render state(r)}
+							{#if info.block_mode === 'daftar_baris' && !readonly}<button type="button" class="link text-danger" aria-label={`Hapus ${r.label}`} onclick={() => removeRow(r.key)}>Hapus</button>{/if}
+						</span>
+					{:else}
+						<button type="button" class={['btn', r.key === active.key && 'btn-on']} aria-pressed={r.key === active.key} onclick={() => (row = r.key)}>{r.label}{@render state(r)}</button>
+					{/if}
 				{/each}
 				{#if info.block_mode === 'daftar_baris' && !readonly}
 					<button type="button" class="btn border-dashed" onclick={addRow}>Tambah {t(roster.label).toLowerCase()}</button>
@@ -152,28 +187,21 @@
 			</div>
 		{/if}
 
-		<div class="grid min-w-0 gap-6">
-			{#each questions as { q, variable } (`${active.key}/${q.id}`)}
-				<QuestionField
-					{model}
-					{variable}
-					question={q}
-					answer={answerOf(q.id)}
-					messages={messagesAt(q.id)}
-					reasons={answers.reasons}
-					uid={`${uid}-${active.key ?? ''}-${q.id}`}
-					onanswer={(a) => setAnswer(q.id, a)}
-					onreason={setReason}
-					rowKey={active.key}
-					{media}
-					{readonly}
-					{extra}
-				/>
+		{#if parallel}
+			{#each groups as { variable, items } (variable.id)}
+				<section class="grid min-w-0 gap-4 border-t border-line pt-4" aria-labelledby={`${uid}-${variable.id}`}>
+					<h3 class="font-bold" id={`${uid}-${variable.id}`}>{t(variable.label)}</h3>
+					{#each items as i (i.key)}{@render field(i)}{/each}
+				</section>
 			{/each}
-		</div>
+		{:else}
+			<div class="grid min-w-0 gap-6">
+				{#each questions as i (`${i.key}/${i.q.id}`)}{@render field(i)}{/each}
+			</div>
+		{/if}
 
-		{#if info.block_mode === 'daftar_baris' && active.key && !readonly}
-			<div><button type="button" class="btn btn-danger" onclick={removeRow}>Hapus {active.rows.find((r) => r.key === active.key)?.label}</button></div>
+		{#if info.block_mode === 'daftar_baris' && active.key && !readonly && !parallel}
+			<div><button type="button" class="btn btn-danger" onclick={() => removeRow(active.key ?? '')}>Hapus {active.rows.find((r) => r.key === active.key)?.label}</button></div>
 		{/if}
 
 		<div class="flex justify-between gap-3 border-t border-line pt-4">

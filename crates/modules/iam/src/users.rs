@@ -39,9 +39,9 @@ pub struct UserPage {
 fn clean_name(name: &str) -> Result<String, IamError> {
     let name = name.trim();
     match name.chars().count() {
-        0 => Err(IamError::Invalid("A name is required.")),
+        0 => Err(IamError::Invalid("Nama wajib diisi.")),
         1..=120 => Ok(name.to_owned()),
-        _ => Err(IamError::Invalid("A name may have at most 120 characters.")),
+        _ => Err(IamError::Invalid("Nama maksimal 120 karakter.")),
     }
 }
 

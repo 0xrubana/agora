@@ -26,7 +26,7 @@ struct Keys {
 
 fn hmac(key: &[u8], parts: &[&[u8]]) -> [u8; 32] {
     let mut mac =
-        <HmacSha256 as KeyInit>::new_from_slice(key).expect("HMAC accepts keys of any length");
+        <HmacSha256 as KeyInit>::new_from_slice(key).expect("HMAC menerima semua panjang kunci");
     for part in parts {
         // The length is hashed too, so ("a", "bc") differs from ("ab", "c").
         mac.update(&(part.len() as u64).to_be_bytes());
@@ -42,7 +42,7 @@ impl Vault {
             .decode(key.trim().as_bytes())
             .ok()
             .filter(|k| k.len() == 32)
-            .ok_or("AGORA_KEY must contain 64 hexadecimal digits.")?;
+            .ok_or("AGORA_KEY harus berisi 64 digit heksadesimal.")?;
         let cipher = Aes256Gcm::new_from_slice(&hmac(&key, &[b"agora/enkripsi"]));
         Ok(Vault(Arc::new(Keys {
             cipher: cipher.map_err(|e| e.to_string())?,
@@ -64,7 +64,8 @@ impl Vault {
     }
 
     pub fn open(&self, place: &[u8], sealed: &[u8]) -> Result<Vec<u8>, Error> {
-        let broken = || Error::Internal("encrypted data cannot be opened; check AGORA_KEY".into());
+        let broken =
+            || Error::Internal("data terenkripsi tidak bisa dibuka; periksa AGORA_KEY".into());
         let (nonce, body) = sealed.split_at_checked(NONCE).ok_or_else(broken)?;
         let nonce = Nonce::try_from(nonce).map_err(internal)?;
         let payload = Payload {

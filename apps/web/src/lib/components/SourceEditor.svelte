@@ -19,7 +19,7 @@
 	}: { value: string; readonly: boolean; problems: Problem[]; names: Name[]; onchange: (value: string) => void } = $props();
 
 	const KEYWORDS =
-		'kuesioner versi bahasa judul variabel kode status roster label konsep satuan umum terbatas rahasia boleh id blok daftar untuk setiap wajib jika mandiri rule galat peringatan info pada saat mengisi kirim di server minta alasan uji isi harap tanpa tampil sembunyi dan atau bukan memuat mana kecuali diri sendiri ke jumlah panjang terisi ganda tidak_tahu menolak tidak_berlaku belum_diketahui'.split(' ');
+		'kuesioner versi bahasa judul variabel kode status roster label konsep satuan lebar min maks umum terbatas rahasia boleh id blok daftar untuk setiap serial paralel wajib jika mandiri rule galat peringatan info pada saat mengisi kirim di server minta alasan uji isi harap tanpa tampil sembunyi dan atau bukan memuat mana kecuali diri sendiri ke jumlah panjang terisi ganda tidak_tahu menolak tidak_berlaku belum_diketahui'.split(' ');
 	const TYPES = 'teks bulat desimal tanggal pilihan rujukan lokasi foto audio berkas tanda tangan'.split(' ');
 	const keywords = new Set(KEYWORDS);
 	const types = new Set(TYPES);

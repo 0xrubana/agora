@@ -10,7 +10,7 @@ use serde::{Deserialize, Serialize};
 use crate::check::{Form, Ty};
 use crate::diag::Level;
 use crate::eval::{Answers, Eval, Show, V, Val};
-use crate::model::RuleTiming;
+use crate::model::{FillOrder, RuleTiming};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -56,6 +56,15 @@ pub struct ActiveBlock {
     pub block: usize,
     pub rows: Vec<RowSummary>,
     pub key: Option<String>,
+    pub questions: Vec<VisibleQuestion>,
+    /// Questions of every row, only for blocks that are filled in question by question.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub grid: Vec<GridRow>,
+}
+
+#[derive(Debug, Serialize)]
+pub struct GridRow {
+    pub key: String,
     pub questions: Vec<VisibleQuestion>,
 }
 
@@ -206,47 +215,62 @@ fn open(eval: &Eval, position: &Position, rows: Vec<RowSummary>) -> ActiveBlock 
             .position(|r| Some(&r.key) == position.row.as_ref())
             .or(if rows.is_empty() { None } else { Some(0) }),
     };
-    let mut questions = vec![];
-    if let Some(row) = row {
-        for &var in &block.questions {
-            let show = eval.shown[var][row];
-            let Some(q) = form.vars[var]
-                .question
-                .as_ref()
-                .filter(|_| show != Show::Hidden)
-            else {
-                continue;
-            };
-            let options = match form.vars[var].ty {
-                Ty::Ref(roster) => Some(
-                    (0..eval.row_count(Some(roster)))
-                        .filter(|target| eval.may_refer(var, row, *target))
-                        .map(|target| RowOption {
-                            key: eval.roster_rows(roster)[target].key.clone(),
-                            label: eval.row_label(roster, target),
-                        })
-                        .collect(),
-                ),
-                _ => None,
-            };
-            let text = match position.mode {
-                Mode::Interview => &q.interview,
-                Mode::SelfCompletion => &q.own,
-            };
-            questions.push(VisibleQuestion {
-                id: form.model.variables[var].id.clone(),
-                text: eval.text(text, row),
-                required: show == Show::Required,
-                options,
-            });
+    let parallel = form.model.blocks[position.block].fill_order == FillOrder::Parallel;
+    let grid = match block.roster {
+        Some(roster) if parallel => {
+            let keys = eval.roster_rows(roster).iter().enumerate();
+            keys.map(|(index, r)| GridRow {
+                key: r.key.clone(),
+                questions: questions(eval, &block.questions, index, position.mode),
+            })
+            .collect()
         }
-    }
+        _ => vec![],
+    };
     ActiveBlock {
         block: position.block,
         key: block.roster.and(row).map(|r| rows[r].key.clone()),
         rows,
-        questions,
+        questions: row.map_or(vec![], |row| {
+            questions(eval, &block.questions, row, position.mode)
+        }),
+        grid,
     }
+}
+
+/// The questions visible in one row.
+fn questions(eval: &Eval, vars: &[usize], row: usize, mode: Mode) -> Vec<VisibleQuestion> {
+    let form = eval.form;
+    let question = |&var: &usize| {
+        let show = eval.shown[var][row];
+        let q = form.vars[var]
+            .question
+            .as_ref()
+            .filter(|_| show != Show::Hidden)?;
+        let options = match form.vars[var].ty {
+            Ty::Ref(roster) => Some(
+                (0..eval.row_count(Some(roster)))
+                    .filter(|target| eval.may_refer(var, row, *target))
+                    .map(|target| RowOption {
+                        key: eval.roster_rows(roster)[target].key.clone(),
+                        label: eval.row_label(roster, target),
+                    })
+                    .collect(),
+            ),
+            _ => None,
+        };
+        let text = match mode {
+            Mode::Interview => &q.interview,
+            Mode::SelfCompletion => &q.own,
+        };
+        Some(VisibleQuestion {
+            id: form.model.variables[var].id.clone(),
+            text: eval.text(text, row),
+            required: show == Show::Required,
+            options,
+        })
+    };
+    vars.iter().filter_map(question).collect()
 }
 
 /// `server` also includes server rule results, which only supervisors may see.

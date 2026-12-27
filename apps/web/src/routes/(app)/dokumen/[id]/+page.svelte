@@ -34,7 +34,7 @@
 		save: async (id, file) => {
 			const response = await fetch(`${root}/media/${id}`, { method: 'PUT', body: file, headers: { 'Content-Type': file.type }, redirect: 'manual' }).catch(() => null);
 			if (response?.ok) return null;
-			return (await response?.json().catch(() => null))?.message ?? 'The file was not uploaded. Check your connection, then try again.';
+			return (await response?.json().catch(() => null))?.message ?? 'Berkas belum terunggah. Periksa sambungan, lalu coba lagi.';
 		}
 	};
 
@@ -50,7 +50,7 @@
 					answers = queue.restore(answers);
 				}
 			},
-			() => (failure = 'The questionnaire cannot be loaded. Reload the page.')
+			() => (failure = 'Kuesioner tidak bisa dimuat. Muat ulang halaman.')
 		);
 		return () => {
 			queue?.flush();
@@ -65,11 +65,11 @@
 	async function submit() {
 		sending = true;
 		failure = '';
-		if (!(await queue?.flush())) failure = queue?.rejected || 'Not submitted because the connection was lost. The answers are safe on this computer; try again later.';
+		if (!(await queue?.flush())) failure = queue?.rejected || 'Belum terkirim karena sambungan terputus. Jawaban aman di komputer ini; coba lagi nanti.';
 		else {
 			const response = await fetch(`${root}/kirim`, { method: 'POST', redirect: 'manual' }).catch(() => null);
 			if (response?.ok) return void (await goto('/tugas?terkirim=1', { invalidateAll: true }));
-			failure = (await response?.json().catch(() => null))?.message ?? 'The response was not submitted. Try again.';
+			failure = (await response?.json().catch(() => null))?.message ?? 'Isian belum terkirim. Coba lagi.';
 		}
 		sending = false;
 	}

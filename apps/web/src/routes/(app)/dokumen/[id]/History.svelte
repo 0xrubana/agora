@@ -13,7 +13,7 @@
 	async function load() {
 		const response = await fetch(url, { redirect: 'manual' }).catch(() => null);
 		if (response?.ok) items = await response.json();
-		else problem = 'The history cannot be loaded.';
+		else problem = 'Riwayat tidak bisa dimuat.';
 	}
 	function say(id: string, answer: Answer | null): string {
 		if (!answer) return 'dikosongkan';

@@ -294,7 +294,7 @@ async fn versioned_regions_and_polygons(db: PgPool) {
     let (status, body) = s.c.call("POST", "/v1/regions/import", &s.token, bad).await;
     assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
     assert!(
-        body["message"].as_str().unwrap().contains("Row 3"),
+        body["message"].as_str().unwrap().contains("Baris 3"),
         "{body}"
     );
 

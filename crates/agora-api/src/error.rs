@@ -50,7 +50,7 @@ fn internal(error: &dyn std::fmt::Display) -> Response {
     eprintln!("agora-api: {error}");
     let body = ErrorBody {
         code: "server_error",
-        message: "Something went wrong on the server.".to_owned(),
+        message: "Terjadi kesalahan di server.".to_owned(),
     };
     (StatusCode::INTERNAL_SERVER_ERROR, Json(body)).into_response()
 }
@@ -61,27 +61,27 @@ impl IntoResponse for ApiError {
             ApiError::Unauthenticated => (
                 StatusCode::UNAUTHORIZED,
                 "unauthenticated",
-                "Your session is no longer valid. Sign in again.".to_owned(),
+                "Sesi tidak berlaku. Masuk kembali.".to_owned(),
             ),
             ApiError::MustChangePassword => (
                 StatusCode::FORBIDDEN,
                 "must_change_password",
-                "Change the temporary password first.".to_owned(),
+                "Ganti kata sandi sementara terlebih dahulu.".to_owned(),
             ),
             ApiError::NeedsCode => (
                 StatusCode::FORBIDDEN,
                 "code_required",
-                "Enter the two-factor authentication code first.".to_owned(),
+                "Masukkan kode autentikasi dua faktor terlebih dahulu.".to_owned(),
             ),
             ApiError::MustEnroll => (
                 StatusCode::FORBIDDEN,
                 "must_enroll",
-                "Enable two-factor authentication first.".to_owned(),
+                "Aktifkan autentikasi dua faktor terlebih dahulu.".to_owned(),
             ),
             ApiError::Forbidden => (
                 StatusCode::FORBIDDEN,
                 "forbidden",
-                "Your role does not have access to this part.".to_owned(),
+                "Peran Anda tidak memiliki akses ke bagian ini.".to_owned(),
             ),
             ApiError::Iam(error) => {
                 let (status, code) = match &error {

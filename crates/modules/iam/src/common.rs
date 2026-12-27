@@ -33,16 +33,16 @@ impl From<&User> for Actor {
 /// Module errors. Their messages are meant for users, except the last two.
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
-    #[error("{0} was not found.")]
+    #[error("{0} tidak ditemukan.")]
     NotFound(&'static str),
     #[error("{0}")]
     Invalid(String),
     /// The request is valid, but does not fit the current state of the data.
     #[error("{0}")]
     Conflict(String),
-    #[error("You do not have access to this data.")]
+    #[error("Anda tidak memiliki akses ke data ini.")]
     Forbidden,
-    #[error("Too many attempts. Try again in a few minutes.")]
+    #[error("Terlalu banyak percobaan. Coba lagi beberapa menit lagi.")]
     TooMany,
     #[error(transparent)]
     Database(#[from] sqlx::Error),
@@ -76,7 +76,7 @@ pub fn unique(message: &'static str) -> impl Fn(sqlx::Error) -> Error {
 pub fn line(value: &str, what: &str, max: usize) -> Result<String> {
     let value = value.trim();
     if value.is_empty() {
-        return invalid(format!("{what} is required."));
+        return invalid(format!("{what} wajib diisi."));
     }
     optional_line(value, what, max)
 }
@@ -84,9 +84,7 @@ pub fn line(value: &str, what: &str, max: usize) -> Result<String> {
 pub fn optional_line(value: &str, what: &str, max: usize) -> Result<String> {
     let value = value.trim();
     if value.chars().count() > max || value.contains(char::is_control) {
-        return invalid(format!(
-            "{what} must be a single line of at most {max} characters."
-        ));
+        return invalid(format!("{what} maksimal {max} karakter dalam satu baris."));
     }
     Ok(value.to_owned())
 }
@@ -95,7 +93,7 @@ pub fn optional_line(value: &str, what: &str, max: usize) -> Result<String> {
 pub fn paragraph(value: &str, what: &str, max: usize) -> Result<String> {
     let value = value.trim();
     if value.chars().count() > max || value.contains('\0') {
-        return invalid(format!("{what} may have at most {max} characters."));
+        return invalid(format!("{what} maksimal {max} karakter."));
     }
     Ok(value.to_owned())
 }
@@ -127,7 +125,7 @@ pub fn read_csv(text: &str, required: &[&str], max_rows: usize) -> Result<Vec<Cs
         .flexible(true)
         .trim(csv::Trim::All)
         .from_reader(text.as_bytes());
-    let bad = |e: csv::Error| Error::Invalid(format!("The CSV cannot be read: {e}"));
+    let bad = |e: csv::Error| Error::Invalid(format!("CSV tidak bisa dibaca: {e}"));
     let headers: Vec<String> = reader
         .headers()
         .map_err(bad)?
@@ -140,10 +138,7 @@ pub fn read_csv(text: &str, required: &[&str], max_rows: usize) -> Result<Vec<Cs
         .filter(|r| !headers.iter().any(|h| h == r))
         .collect();
     if !missing.is_empty() {
-        return invalid(format!(
-            "These columns are missing: {}.",
-            missing.join(", ")
-        ));
+        return invalid(format!("Kolom ini belum ada: {}.", missing.join(", ")));
     }
     let mut rows = vec![];
     for record in reader.records() {
@@ -152,7 +147,7 @@ pub fn read_csv(text: &str, required: &[&str], max_rows: usize) -> Result<Vec<Cs
             continue;
         }
         if rows.len() == max_rows {
-            return invalid(format!("At most {max_rows} rows per upload."));
+            return invalid(format!("Maksimal {max_rows} baris per unggahan."));
         }
         let number = record.position().map_or(0, |p| p.line() as usize);
         let cells = headers
@@ -165,7 +160,7 @@ pub fn read_csv(text: &str, required: &[&str], max_rows: usize) -> Result<Vec<Cs
         });
     }
     if rows.is_empty() {
-        return invalid("The file contains no data yet.");
+        return invalid("Berkas belum berisi data.");
     }
     Ok(rows)
 }
@@ -176,7 +171,7 @@ pub struct RowErrors(Vec<String>);
 
 impl RowErrors {
     pub fn push(&mut self, row: usize, message: impl std::fmt::Display) {
-        self.0.push(format!("Row {row}: {message}"));
+        self.0.push(format!("Baris {row}: {message}"));
     }
 
     pub fn finish(self) -> Result<()> {
@@ -186,9 +181,9 @@ impl RowErrors {
         let shown = 10;
         let mut text = self.0[..self.0.len().min(shown)].join("\n");
         if self.0.len() > shown {
-            text += &format!("\nand {} more rows.", self.0.len() - shown);
+            text += &format!("\ndan {} baris lain.", self.0.len() - shown);
         }
-        invalid(format!("Nothing was saved.\n{text}"))
+        invalid(format!("Tidak ada yang disimpan.\n{text}"))
     }
 }
 
@@ -215,7 +210,7 @@ macro_rules! text_enum {
         /// The column's contents are guarded by a CHECK in the database.
         impl From<String> for $name {
             fn from(text: String) -> Self {
-                Self::parse(&text).unwrap_or_else(|| panic!("unknown value: {text}"))
+                Self::parse(&text).unwrap_or_else(|| panic!("nilai tidak dikenal: {text}"))
             }
         }
     };

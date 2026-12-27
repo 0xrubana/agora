@@ -160,7 +160,7 @@ pub async fn change_password(
     password::check_strength(&new)?;
     if new == current {
         return Err(IamError::Invalid(
-            "The new password must differ from the old one.",
+            "Kata sandi baru harus berbeda dari yang lama.",
         ));
     }
     count_attempt(db, &user.email).await?;

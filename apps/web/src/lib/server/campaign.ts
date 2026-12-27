@@ -8,7 +8,7 @@ export async function campaign(locals: App.Locals, id: string) {
 export async function stage(locals: App.Locals, params: { id: string; stage: string }) {
 	const found = await campaign(locals, params.id);
 	const stage = found.stages.find((s) => s.id === params.stage);
-	if (!stage) error(404, 'The stage was not found.');
+	if (!stage) error(404, 'Tahap tidak ditemukan.');
 	return { campaign: found, stage };
 }
 

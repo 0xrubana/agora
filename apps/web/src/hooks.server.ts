@@ -19,7 +19,7 @@ export const handle: Handle = async ({ event, resolve }) => {
 		const me = await event.locals.api.GET('/v1/auth/me').catch(() => null);
 		if (me?.data) event.locals.user = { ...me.data, roles: effectiveRoles(me.data.roles) };
 		else if (me?.response.status === 401) clearSession(event.cookies);
-		else error(503, 'The AGORA server cannot be reached. Try again shortly.');
+		else error(503, 'Server AGORA tidak bisa dihubungi. Coba lagi sebentar.');
 	}
 
 	const route = event.route.id;

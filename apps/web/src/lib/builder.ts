@@ -2,21 +2,99 @@ import { validCode, type ScenarioRow, type FullBlock, type Answers, type FullMod
 
 export type Kind = FullVariable['data_type'];
 
-export const KINDS: { id: Kind; name: string }[] = [
-	{ id: 'pilihan', name: 'Pilih satu' },
-	{ id: 'pilihan_ganda', name: 'Pilih beberapa' },
-	{ id: 'teks', name: 'Teks' },
-	{ id: 'bulat', name: 'Bilangan bulat' },
-	{ id: 'desimal', name: 'Bilangan desimal' },
-	{ id: 'tanggal', name: 'Tanggal' },
-	{ id: 'lokasi', name: 'Titik lokasi' },
-	{ id: 'foto', name: 'Foto' },
-	{ id: 'audio', name: 'Rekaman suara' },
-	{ id: 'tanda_tangan', name: 'Tanda tangan' },
-	{ id: 'berkas', name: 'Berkas' }
+/** A Likert scale is stored as a choice with one of the shared scales below. */
+export type TypeChoice = Kind | 'likert';
+
+export const TYPES: { name: string; items: { id: TypeChoice; name: string }[] }[] = [
+	{
+		name: 'Dasar',
+		items: [
+			{ id: 'teks', name: 'Teks' },
+			{ id: 'bulat', name: 'Bilangan bulat' },
+			{ id: 'desimal', name: 'Desimal' },
+			{ id: 'tanggal', name: 'Tanggal' }
+		]
+	},
+	{
+		name: 'Pilihan (enum)',
+		items: [
+			{ id: 'pilihan', name: 'Pilih satu' },
+			{ id: 'pilihan_ganda', name: 'Pilih beberapa' },
+			{ id: 'likert', name: 'Skala Likert' }
+		]
+	},
+	{
+		name: 'Lokasi dan berkas',
+		items: [
+			{ id: 'lokasi', name: 'Titik lokasi' },
+			{ id: 'foto', name: 'Foto' },
+			{ id: 'audio', name: 'Rekaman suara' },
+			{ id: 'tanda_tangan', name: 'Tanda tangan' },
+			{ id: 'berkas', name: 'Berkas' }
+		]
+	}
 ];
-export const isChoice = (kind: Kind) => kind === 'pilihan' || kind === 'pilihan_ganda';
-export const isNumber = (kind: Kind) => kind === 'bulat' || kind === 'desimal';
+
+/** Variables with the same scale share one code list. */
+export const SCALES: { code: string; name: string; options: string[] }[] = [
+	{ code: 'skala_setuju', name: 'Setuju, 5 tingkat', options: ['Sangat tidak setuju', 'Tidak setuju', 'Netral', 'Setuju', 'Sangat setuju'] },
+	{ code: 'skala_setuju_4', name: 'Setuju, 4 tingkat (tanpa netral)', options: ['Sangat tidak setuju', 'Tidak setuju', 'Setuju', 'Sangat setuju'] },
+	{ code: 'skala_puas', name: 'Puas, 5 tingkat', options: ['Sangat tidak puas', 'Tidak puas', 'Cukup puas', 'Puas', 'Sangat puas'] },
+	{ code: 'skala_penting', name: 'Penting, 5 tingkat', options: ['Sangat tidak penting', 'Tidak penting', 'Cukup penting', 'Penting', 'Sangat penting'] },
+	{ code: 'skala_sering', name: 'Sering, 5 tingkat', options: ['Tidak pernah', 'Jarang', 'Kadang-kadang', 'Sering', 'Selalu'] }
+];
+
+export const isChoice = (type: TypeChoice) => type === 'pilihan' || type === 'pilihan_ganda' || type === 'likert';
+export const isNumber = (type: TypeChoice) => type === 'bulat' || type === 'desimal';
+export const hasWidth = (type: TypeChoice) => type === 'teks' || isNumber(type);
+export const typeOf = (v: FullVariable): TypeChoice => (v.data_type === 'pilihan' && SCALES.some((s) => s.code === v.code_list) ? 'likert' : v.data_type);
+
+export type Limits = Pick<FullVariable, 'width' | 'decimals' | 'min' | 'max'>;
+export type LimitTexts = { width: string; min: string; max: string };
+
+export const formatNumber = (n: number) => n.toLocaleString('id-ID', { maximumFractionDigits: 15 });
+export const limitTexts = (v: Limits): LimitTexts => ({
+	width: v.width === undefined ? '' : v.decimals === undefined ? String(v.width) : `${v.width},${v.decimals}`,
+	min: v.min === undefined ? '' : formatNumber(v.min),
+	max: v.max === undefined ? '' : formatNumber(v.max)
+});
+
+/** Reads the limits as typed. Dots may only separate thousands: 500.000 is five hundred thousand. */
+export function readLimits(type: TypeChoice, texts: LimitTexts): { problem: string; limits: Limits } {
+	const limits: Limits = {};
+	const fail = (problem: string) => ({ problem, limits });
+	const width = texts.width.trim();
+	if (width && hasWidth(type)) {
+		const [, digits, decimals] = /^(\d+)(?:,(\d+))?$/.exec(width) ?? [];
+		const largest = type === 'teks' ? 10_000 : 15;
+		if (!digits || (decimals === undefined) === (type === 'desimal'))
+			return fail(type === 'desimal' ? 'Tulis lebar sebagai jumlah angka dan angka di belakang koma, misalnya 8,2.' : 'Lebar harus berupa bilangan bulat.');
+		if (+digits < 1 || +digits > largest) return fail(`Lebar harus 1 sampai ${formatNumber(largest)}.`);
+		if (decimals !== undefined && +decimals > +digits) return fail('Angka di belakang koma tidak boleh lebih banyak dari lebarnya.');
+		limits.width = +digits;
+		if (decimals !== undefined) limits.decimals = +decimals;
+	}
+	if (!isNumber(type)) return { problem: '', limits };
+	for (const field of ['min', 'max'] as const) {
+		const text = texts[field].trim();
+		if (!text) continue;
+		const value = Number(text.replaceAll('.', '').replace(',', '.'));
+		if (!/^-?(\d+|\d{1,3}(\.\d{3})+)(,\d+)?$/.test(text) || Math.abs(value) >= 1e15) return fail(`"${text}" bukan angka yang bisa dipakai sebagai batas.`);
+		limits[field] = value;
+	}
+	if (limits.min !== undefined && limits.max !== undefined && limits.min > limits.max) return fail('Minimum lebih besar dari maksimum.');
+	return { problem: '', limits };
+}
+
+export function applyLimits(v: FullVariable, limits: Limits) {
+	for (const key of ['width', 'decimals', 'min', 'max'] as const) {
+		if (limits[key] === undefined) delete v[key];
+		else v[key] = limits[key];
+	}
+}
+
+/** Choices typed as "Ya, Tidak". */
+export const readOptions = (text: string) => text.split(',').map((o) => o.trim()).filter(Boolean);
 
 /** A code from free text: unique and not a keyword. */
 export function newCode(text: string, taken: string[], fallback = 'pertanyaan'): string {
@@ -43,25 +121,50 @@ export function insertVariable(m: FullModel, v: FullVariable) {
 	m.variables.splice(last < 0 ? m.variables.length : last + 1, 0, v);
 }
 
-export function addQuestion(m: FullModel, block: FullBlock, text: string, kind: Kind, code: string, required: boolean) {
-	const v: FullVariable = { id: `v_${code}`, code, label: { [m.language]: text }, data_type: kind, confidentiality: 'umum', ...(block.roster && { roster: block.roster }) };
-	insertVariable(m, v);
-	setKind(m, v, kind);
-	block.questions.push({ variable: code, text: { interview: { [m.language]: text } }, required });
+export type NewQuestion = { code: string; text: string; type: TypeChoice; required: boolean; limits: Limits; options: string; scale: string };
+
+export function addQuestion(m: FullModel, block: FullBlock, q: NewQuestion) {
+	// A renamed variable keeps its ID, so its old name may come back with that ID taken.
+	let id = `v_${q.code}`;
+	for (let n = 2; m.variables.some((v) => v.id === id); n++) id = `v_${q.code}_${n}`;
+	// The label names the data column, so references such as {nama} do not belong in it.
+	const label = q.text.replace(/\s*\{[^}]*\}/g, '').trim() || q.code;
+	insertVariable(m, { id, code: q.code, label: { [m.language]: label }, data_type: 'teks', confidentiality: 'umum', ...(block.roster && { roster: block.roster }) });
+	// Read back: the model may be a reactive copy of what was inserted.
+	const added = m.variables.find((v) => v.id === id)!;
+	setKind(m, added, q.type, readOptions(q.options));
+	if (q.type === 'likert') setScale(m, added, q.scale);
+	applyLimits(added, q.limits);
+	block.questions.push({ variable: q.code, text: { interview: { [m.language]: q.text } }, required: q.required });
 }
 
-export function setKind(m: FullModel, v: FullVariable, kind: Kind) {
+const codeOptions = (m: FullModel, labels: string[]) => labels.map((label, i) => ({ code: i + 1, label: { [m.language]: label } }));
+
+export function setKind(m: FullModel, v: FullVariable, type: TypeChoice, options: string[] = []) {
+	const kind = type === 'likert' ? 'pilihan' : type;
+	const wasLikert = typeOf(v) === 'likert';
+	if (kind !== v.data_type) applyLimits(v, {});
 	v.data_type = kind;
 	delete v.to_roster;
 	delete v.filter;
 	delete v.exclude_self;
 	if (!isNumber(kind)) delete v.unit;
-	if (!isChoice(kind)) delete v.code_list;
-	else if (!v.code_list) {
+	if (type === 'likert') {
+		if (!wasLikert) setScale(m, v, SCALES[0]!.code);
+	} else if (!isChoice(kind)) delete v.code_list;
+	else if (!v.code_list || wasLikert) {
 		const code = newCode(`pilihan ${v.code}`, m.code_lists.map((l) => l.code), 'pilihan');
-		m.code_lists.push({ code, options: [{ code: 1, label: { [m.language]: 'Ya' } }, { code: 2, label: { [m.language]: 'Tidak' } }] });
+		m.code_lists.push({ code, options: codeOptions(m, options.length ? options : ['Ya', 'Tidak']) });
 		v.code_list = code;
 	}
+	dropLists(m);
+}
+
+export function setScale(m: FullModel, v: FullVariable, code: string) {
+	const scale = SCALES.find((s) => s.code === code);
+	if (!scale) return;
+	if (!m.code_lists.some((l) => l.code === code)) m.code_lists.push({ code, options: codeOptions(m, scale.options) });
+	v.code_list = code;
 	dropLists(m);
 }
 
@@ -101,7 +204,7 @@ export function removeBlock(m: FullModel, index: number) {
 }
 
 /** A plain block, a new list with its own rows, or questions for every row of an existing list. */
-export function addBlock(m: FullModel, title: string, kind: 'sekali' | 'daftar' | 'tiap', roster: string) {
+export function addBlock(m: FullModel, title: string, kind: 'sekali' | 'daftar' | 'tiap', roster: string, parallel = false) {
 	const text = (t: string) => ({ [m.language]: t });
 	const code = newCode(title, m.blocks.map((b) => b.code), 'bagian');
 	const block: FullBlock = { id: `b_${code}`, code, title: text(title), questions: [] };
@@ -117,6 +220,7 @@ export function addBlock(m: FullModel, title: string, kind: 'sekali' | 'daftar' 
 		block.roster = roster;
 		block.block_mode = 'tiap_baris';
 	}
+	if (parallel && block.roster) block.fill_order = 'paralel';
 	m.blocks.push(block);
 }
 

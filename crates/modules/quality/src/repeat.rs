@@ -87,7 +87,7 @@ pub async fn sample_repeats(
         }
     }
     if created == 0 {
-        return conflict("There are no documents of other workers to choose for a re-interview.");
+        return conflict("Tidak ada dokumen petugas lain yang bisa dipilih untuk wawancara ulang.");
     }
     Ok(created)
 }

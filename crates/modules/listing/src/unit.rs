@@ -31,19 +31,19 @@ pub struct Identity {
 
 impl Identity {
     pub(crate) fn check(mut self) -> Result<Self> {
-        self.name = optional_line(&self.name, "Name", 200)?;
-        self.address = optional_line(&self.address, "Address", 400)?;
+        self.name = optional_line(&self.name, "Nama", 200)?;
+        self.address = optional_line(&self.address, "Alamat", 400)?;
         self.email = optional_line(&self.email, "Email", 254)?.to_lowercase();
-        self.phone = optional_line(&self.phone, "Phone", 40)?;
+        self.phone = optional_line(&self.phone, "Telepon", 40)?;
         if !self.email.is_empty() && !self.email.contains('@') {
-            return invalid("The email address is not valid.");
+            return invalid("Alamat email tidak valid.");
         }
         match (self.lat, self.lon) {
             (None, None) => {}
             (Some(lat), Some(lon)) if lat.abs() <= 90.0 && lon.abs() <= 180.0 => {}
             _ => {
                 return invalid(
-                    "Latitude and longitude must both be set and within the valid range.",
+                    "Lintang dan bujur harus diisi keduanya dan berada di rentang yang benar.",
                 );
             }
         }
@@ -179,19 +179,19 @@ pub async fn import_units(
     for (row, region) in rows.iter().zip(&regions) {
         let code = row.get("kode");
         if code.is_empty() || code.chars().count() > 64 {
-            errors.push(row.number, "kode is required, at most 64 characters");
+            errors.push(row.number, "kode wajib diisi, maksimal 64 karakter");
         } else if !seen.insert(code) {
-            errors.push(row.number, format!("code {code} appears twice"));
+            errors.push(row.number, format!("kode {code} muncul dua kali"));
         }
         if unknown.contains(region) {
             errors.push(
                 row.number,
-                format!("region {region} does not exist in the region master data"),
+                format!("wilayah {region} belum ada di master wilayah"),
             );
         } else if !info.regions.is_empty() && !agora_iam::covers(&info.regions, region) {
             errors.push(
                 row.number,
-                format!("region {region} is outside the campaign's work area"),
+                format!("wilayah {region} di luar wilayah kerja kegiatan"),
             );
         }
         let kind = match row.get("jenis").to_lowercase().replace(' ', "_") {
@@ -209,7 +209,7 @@ pub async fn import_units(
         let (Some(kind), Some(size), Some(lat), Some(lon)) =
             (kind, size, number("lintang"), number("bujur"))
         else {
-            errors.push(row.number, "jenis, ukuran, lintang, or bujur is not valid");
+            errors.push(row.number, "jenis, ukuran, lintang, atau bujur tidak valid");
             continue;
         };
         let identity = Identity {
@@ -222,7 +222,7 @@ pub async fn import_units(
         };
         let identity = match identity.check() {
             Ok(identity) if identity.name.is_empty() => {
-                errors.push(row.number, "nama is required");
+                errors.push(row.number, "nama wajib diisi");
                 continue;
             }
             Ok(identity) => identity,
@@ -262,7 +262,7 @@ pub async fn import_units(
     )
     .execute(&cx.db)
     .await
-    .map_err(unique("Some unit codes are already used in this campaign."))?;
+    .map_err(unique("Ada kode unit yang sudah dipakai di kegiatan ini."))?;
     Ok(ImportedUnits { added: ids.len() })
 }
 
@@ -316,7 +316,7 @@ pub async fn list_units(
 
 pub async fn get_unit(cx: &Cx, id: Uuid) -> Result<Unit> {
     let mut found = open_units(cx, &[id]).await?;
-    found.remove(&id).ok_or(Error::NotFound("The unit"))
+    found.remove(&id).ok_or(Error::NotFound("Unit"))
 }
 
 pub async fn open_units(cx: &Cx, ids: &[Uuid]) -> Result<HashMap<Uuid, Unit>> {

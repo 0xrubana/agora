@@ -1,6 +1,7 @@
 //! Compares with the previously published version, so existing data stays connected.
 
 use crate::diag::Diag;
+use crate::limits::narrower;
 use crate::model::{DataType, Questionnaire};
 
 fn list<'a>(form: &'a Questionnaire, data_type: &DataType) -> Option<&'a crate::model::CodeList> {
@@ -18,8 +19,8 @@ pub fn compare(old: &Questionnaire, new: &Questionnaire) -> Vec<Diag> {
             diags.push(Diag::warning(
                 new.span,
                 format!(
-                    "Variable \"{}\" from version {} no longer exists. If it was only renamed, \
-                 add \"id {}\" to its new variable.",
+                    "Variabel \"{}\" dari versi {} tidak ada lagi. Bila hanya berganti nama, \
+                     tambahkan \"id {}\" pada variabel barunya.",
                     before.code, old.version, before.id
                 ),
             ));
@@ -29,14 +30,23 @@ pub fn compare(old: &Questionnaire, new: &Questionnaire) -> Vec<Diag> {
             diags.push(Diag::error(
                 after.span,
                 format!(
-                    "The type of \"{}\" changed from {} to {}, so existing data no longer fits. \
-                 Create a new variable with a different ID.",
+                    "Tipe \"{}\" berubah dari {} menjadi {}, sehingga data lama tidak cocok. \
+                     Buat variabel baru dengan ID lain.",
                     after.code,
                     before.data_type.name(),
                     after.data_type.name()
                 ),
             ));
             continue;
+        }
+        if narrower(before, after) {
+            diags.push(Diag::warning(
+                after.span,
+                format!(
+                    "Lebar atau rentang \"{}\" lebih ketat daripada versi {}, jadi data lama mungkin tidak lagi sesuai.",
+                    after.code, old.version
+                ),
+            ));
         }
         let roster = |form: &Questionnaire, code: &Option<String>| {
             let found = form.roster.iter().find(|r| Some(&r.code) == code.as_ref());
@@ -46,8 +56,8 @@ pub fn compare(old: &Questionnaire, new: &Questionnaire) -> Vec<Diag> {
             diags.push(Diag::error(
                 after.span,
                 format!(
-                    "\"{}\" moved to another roster, so existing data no longer fits. Create a new variable \
-                 with a different ID.",
+                    "\"{}\" pindah roster, sehingga data lama tidak cocok. Buat variabel baru \
+                     dengan ID lain.",
                     after.code
                 ),
             ));
@@ -59,14 +69,14 @@ pub fn compare(old: &Questionnaire, new: &Questionnaire) -> Vec<Diag> {
                     None => diags.push(Diag::warning(
                         after.span,
                         format!(
-                            "Code {} of \"{}\" was removed, although existing data may already use it.",
+                            "Kode {} pada \"{}\" dihapus, padahal bisa sudah dipakai di data lama.",
                             choice.code, after.code
                         ),
                     )),
                     Some(p) if p.label != choice.label => diags.push(Diag::warning(
                         p.span,
                         format!(
-                            "The label of code {} for \"{}\" changed. Make sure its meaning is still the same.",
+                            "Label kode {} untuk \"{}\" berubah. Pastikan artinya tetap sama.",
                             choice.code, after.code
                         ),
                     )),

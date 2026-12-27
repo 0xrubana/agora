@@ -26,6 +26,11 @@ export type Variable = {
 		| 'tanda_tangan'
 		| 'berkas';
 	code_list?: string;
+	/** Characters for text, digits for numbers (decimals included). */
+	width?: number;
+	decimals?: number;
+	min?: number;
+	max?: number;
 	unit?: string;
 	special_statuses?: string[];
 	confidentiality: 'umum' | 'terbatas' | 'rahasia';
@@ -42,7 +47,7 @@ export type Model = {
 	status: { code: string; label: Text }[];
 	roster: { id: string; code: string; label: Text; row_label: string; concept?: Text }[];
 	variables: Variable[];
-	blocks: { id: string; code: string; title: Text; roster?: string; block_mode?: 'daftar_baris' | 'tiap_baris' }[];
+	blocks: { id: string; code: string; title: Text; roster?: string; block_mode?: 'daftar_baris' | 'tiap_baris'; fill_order?: 'paralel'; questions: { variable: string }[] }[];
 };
 
 export type Report = { problems: Problem[]; scenarios: ScenarioResult[]; publishable: boolean; model: Model | null };
@@ -94,6 +99,8 @@ export type View = {
 		rows: { key: string; label: string; missing: number; errors: number }[];
 		key: string | null;
 		questions: VisibleQuestion[];
+		/** Every row, only for blocks filled in question by question. */
+		grid?: { key: string; questions: VisibleQuestion[] }[];
 	} | null;
 	messages: Message[];
 	computed: { id: string; value: string | null }[];
@@ -111,7 +118,7 @@ export type FullVariable = Omit<Variable, 'confidentiality'> & {
 	exclude_self?: boolean;
 };
 export type Question = { variable: string; text: { interview: Text; self_completion?: Text }; required: boolean; visible_if?: string };
-export type FullBlock = Model['blocks'][number] & { questions: Question[] };
+export type FullBlock = Omit<Model['blocks'][number], 'questions'> & { questions: Question[] };
 export type Rule = {
 	code: string;
 	name?: string;

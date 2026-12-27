@@ -96,10 +96,10 @@ pub async fn find_link(cx: &Cx, token: &str, code: &str) -> Result<Link> {
     .fetch_optional(&cx.db)
     .await?;
     let Some(row) = row.filter(|r| r.revoked_at.is_none()) else {
-        return invalid("This link or access code is not valid. Check your invitation again.");
+        return invalid("Tautan atau kode akses ini tidak berlaku. Periksa kembali undangan Anda.");
     };
     if row.expires_at <= OffsetDateTime::now_utc() {
-        return conflict("The period for answering through this link has ended.");
+        return conflict("Masa pengisian lewat tautan ini sudah berakhir.");
     }
     Ok(Link {
         id: row.id,
@@ -118,7 +118,7 @@ pub async fn link_running(cx: &Cx, link: &Link) -> Result<StageInfo> {
     let stage = agora_campaign::find_stage(cx, link.stage_id).await?;
     match stage.require_running() {
         Ok(()) => Ok(stage),
-        Err(_) => conflict("This survey is not accepting responses right now."),
+        Err(_) => conflict("Survei ini sedang tidak menerima isian."),
     }
 }
 
@@ -135,10 +135,10 @@ pub async fn open_link(cx: &Cx, link: Link, resume_code: &str) -> Result<Opened>
     )
     .fetch_optional(&cx.db)
     .await?
-    .ok_or(Error::NotFound("The document"))?;
+    .ok_or(Error::NotFound("Dokumen"))?;
     if doc.holder.is_some() || doc.status == Status::NonResponse.as_str() {
         return conflict(
-            "A field worker is handling this response. Contact them or the survey organiser.",
+            "Isian ini sedang ditangani petugas. Hubungi petugas atau penyelenggara survei.",
         );
     }
     let known = doc.resume_hash.is_some();
@@ -146,7 +146,7 @@ pub async fn open_link(cx: &Cx, link: Link, resume_code: &str) -> Result<Opened>
         if resume_code.trim().is_empty() {
             return Ok(Opened::NeedsResume);
         }
-        return invalid("The personal code is wrong.");
+        return invalid("Kode pribadi salah.");
     }
     sqlx::query!(
         "UPDATE response.access_link SET opened_at = coalesce(opened_at, now()) WHERE id = $1",
@@ -215,7 +215,7 @@ pub async fn resume(cx: &Cx, code: &str) -> Result<Opened> {
     .fetch_optional(&cx.db)
     .await?;
     let Some(doc) = doc.filter(|d| d.holder.is_none() && d.revoked_at.is_none()) else {
-        return invalid("This personal code is not valid. Check your notes again.");
+        return invalid("Kode pribadi ini tidak berlaku. Periksa kembali catatan Anda.");
     };
     new_session(cx, doc.id, doc.link_id, false).await
 }
@@ -223,7 +223,7 @@ pub async fn resume(cx: &Cx, code: &str) -> Result<Opened> {
 /// Creates an email verification code. It is returned for the notification module to send.
 pub async fn request_email_code(cx: &Cx, link: &Link, email: &str) -> Result<String> {
     if link.verification != Verification::Email {
-        return invalid("This link does not use email verification.");
+        return invalid("Tautan ini tidak memakai verifikasi email.");
     }
     let code = random_digits()?;
     sqlx::query!(
@@ -253,8 +253,8 @@ pub async fn start(
     eligible: Option<&[Uuid]>,
 ) -> Result<Opened> {
     let (form, version) = stage.form()?;
-    let name = line(&request.name, "Name", 200)?;
-    let address = line(&request.address, "Address", 400)?;
+    let name = line(&request.name, "Nama", 200)?;
+    let address = line(&request.address, "Alamat", 400)?;
     let mut region = link.region_code.clone();
     match link.verification {
         Verification::Without => {}
@@ -266,7 +266,7 @@ pub async fn start(
                     .await?
                     .is_empty();
             if !known {
-                return invalid("The region code does not match. Check your notification letter.");
+                return invalid("Kode wilayah tidak sesuai. Periksa surat pemberitahuan Anda.");
             }
         }
         Verification::Email => {
@@ -284,7 +284,7 @@ pub async fn start(
             .fetch_optional(&cx.db)
             .await?;
             if checked != Some(true) {
-                return invalid("The code from the email is wrong or has expired.");
+                return invalid("Kode dari email salah atau sudah kedaluwarsa.");
             }
         }
     }
@@ -308,7 +308,7 @@ pub async fn start(
     .execute(&mut *tx)
     .await?;
     if slot.rows_affected() == 0 {
-        return conflict("The quota for this link has been reached.");
+        return conflict("Kuota pengisian lewat tautan ini sudah penuh.");
     }
     // A unit that already has a document is not overwritten; this response joins the review queue.
     let taken = match matched {

@@ -25,7 +25,7 @@ export const actions = {
 	start: async ({ request, locals, params, cookies, url }) => {
 		const form = await request.formData();
 		// Hidden field; only automated submitters fill it in.
-		if (text(form, 'website')) error(400, 'The request cannot be processed.');
+		if (text(form, 'website')) error(400, 'Permintaan tidak bisa diproses.');
 		const values = read(form);
 		const person = JSON.parse(text(form, 'person'));
 		const result = await locals.api.POST('/cawi/v1/start', { body: { token: params.token, ...values, email_code: text(form, 'email_code') } });

@@ -8,7 +8,7 @@ export const actions = {
 	default: async ({ request, locals }) => {
 		const form = await request.formData();
 		const next = text(form, 'new');
-		if (next !== text(form, 'repeat')) return fail(422, { error: 'The two new passwords do not match.' });
+		if (next !== text(form, 'repeat')) return fail(422, { error: 'Kedua kata sandi baru tidak sama.' });
 		const result = await locals.api.POST('/v1/auth/password', {
 			body: { current: text(form, 'current'), new: next }
 		});

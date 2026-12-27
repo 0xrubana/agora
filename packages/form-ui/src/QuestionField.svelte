@@ -47,6 +47,16 @@
 	const picked = $derived(Array.isArray(value) ? (value as number[]) : []);
 	const place = $derived(value as { latitude: number; longitude: number; accuracy: number } | null);
 	let locating = $state('');
+	const n = (value: number) => value.toLocaleString('id-ID', { maximumFractionDigits: 15 });
+	const range = $derived(
+		variable.min !== undefined && variable.max !== undefined
+			? `${n(variable.min)} sampai ${n(variable.max)}`
+			: variable.min !== undefined
+				? `Paling sedikit ${n(variable.min)}`
+				: variable.max !== undefined
+					? `Paling banyak ${n(variable.max)}`
+					: ''
+	);
 
 	const statusLabel = (code: string) =>
 		BUILTIN[code] ?? model.status.find((s) => s.code === code)?.label[model.language] ?? code;
@@ -63,7 +73,7 @@
 				locating = '';
 				set({ latitude: coords.latitude, longitude: coords.longitude, accuracy: Math.round(coords.accuracy) });
 			},
-			() => (locating = "Your location is not available. Check the browser's location permission."),
+			() => (locating = 'Lokasi tidak bisa diambil. Periksa izin lokasi di browser.'),
 			{ enableHighAccuracy: true, timeout: 20_000 }
 		);
 	}
@@ -101,6 +111,7 @@
 				<NumberInput id={uid} {value} decimal={variable.data_type === 'desimal'} onchange={set} />
 				{#if variable.unit}<span>{variable.unit}</span>{/if}
 			</div>
+			{#if range}<p class="hint">{range}</p>{/if}
 		{:else if variable.data_type === 'tanggal'}
 			<input id={uid} type="date" class="input" value={value ?? ''} onchange={(e) => set(e.currentTarget.value)} />
 		{:else if variable.data_type === 'rujukan'}
@@ -117,7 +128,7 @@
 			</div>
 			{#if locating}<p class="hint" role="status">{locating}</p>{/if}
 		{:else if variable.data_type === 'teks'}
-			<input id={uid} class="input" autocomplete="off" value={value ?? ''} oninput={(e) => set(e.currentTarget.value)} />
+			<input id={uid} class="input" autocomplete="off" maxlength={variable.width} value={value ?? ''} oninput={(e) => set(e.currentTarget.value)} />
 		{:else}
 			<MediaField {uid} kind={variable.data_type} value={value as { id: string; mime: string } | null} {media} onchange={set} />
 		{/if}

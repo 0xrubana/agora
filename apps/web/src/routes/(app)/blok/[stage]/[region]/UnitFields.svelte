@@ -15,7 +15,7 @@
 				lon = coords.longitude.toFixed(6);
 				status = `Akurasi ${Math.round(coords.accuracy)} meter.`;
 			},
-			() => (status = "Your location is not available. Check the browser's location permission."),
+			() => (status = 'Lokasi tidak bisa diambil. Periksa izin lokasi di browser.'),
 			{ enableHighAccuracy: true, timeout: 20_000 }
 		);
 	}

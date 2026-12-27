@@ -47,7 +47,7 @@ impl Engine {
         let form = self
             .form
             .as_ref()
-            .ok_or_else(|| JsError::new("The questionnaire still has errors."))?;
+            .ok_or_else(|| JsError::new("Kuesioner masih mengandung galat."))?;
         let answers = serde_json::from_str(answers)?;
         let position = serde_json::from_str(position)?;
         let view = agora_form::view(form, &answers, &position);

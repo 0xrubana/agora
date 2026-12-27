@@ -28,7 +28,7 @@ A module only calls the public interface of other modules, never their tables. D
 
 ## Language
 
-Code, documentation, and error messages are in English. The interface text is in Indonesian. The questionnaire language keeps its Indonesian keywords (`kuesioner`, `variabel`, `blok`, `rule`), and so do CSV column names and stored values such as `petugas` and `terkirim`, because they are part of the data format.
+Code, documentation, logs, and command-line messages are in English. Everything shown on screen is in Indonesian, including the error messages the API and the questionnaire engine return. The questionnaire language keeps its Indonesian keywords (`kuesioner`, `variabel`, `blok`, `rule`), and so do CSV column names and stored values such as `petugas` and `terkirim`, because they are part of the data format.
 
 ## Running
 

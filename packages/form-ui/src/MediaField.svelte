@@ -45,7 +45,7 @@
 			status = '';
 
 		} catch {
-			status = 'This file cannot be read. Try another file.';
+			status = 'Berkas ini tidak bisa dibaca. Coba berkas lain.';
 		}
 	}
 </script>

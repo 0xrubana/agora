@@ -19,7 +19,7 @@
 		save: async (id, file) => {
 			const response = await fetch(`/isi/media/${id}`, { method: 'PUT', body: file, headers: { 'Content-Type': file.type } }).catch(() => null);
 			if (response?.ok) return null;
-			return (await response?.json().catch(() => null))?.message ?? 'The file was not uploaded. Check your connection, then try again.';
+			return (await response?.json().catch(() => null))?.message ?? 'Berkas belum terunggah. Periksa sambungan, lalu coba lagi.';
 		}
 	};
 
@@ -33,7 +33,7 @@
 					answers = queue.restore(answers);
 				}
 			},
-			() => (failure = 'The questionnaire cannot be loaded. Reload the page.')
+			() => (failure = 'Kuesioner tidak bisa dimuat. Muat ulang halaman.')
 		);
 		return () => {
 			queue?.flush();
@@ -48,11 +48,11 @@
 	async function submit() {
 		sending = true;
 		failure = '';
-		if (!(await queue?.flush())) failure = queue?.rejected || 'Not submitted because the connection was lost. Your answers are safe on this device; try again shortly.';
+		if (!(await queue?.flush())) failure = queue?.rejected || 'Belum terkirim karena sambungan terputus. Jawaban Anda aman di perangkat ini; coba lagi sebentar.';
 		else {
 			const response = await fetch('/isi/kirim', { method: 'POST' }).catch(() => null);
 			if (response?.ok) return void (await goto('/selesai'));
-			failure = (await response?.json().catch(() => null))?.message ?? 'The response was not submitted. Try again.';
+			failure = (await response?.json().catch(() => null))?.message ?? 'Isian belum terkirim. Coba lagi.';
 		}
 		sending = false;
 	}

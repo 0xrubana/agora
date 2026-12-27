@@ -64,13 +64,13 @@ async fn from_draft_to_second_version(db: PgPool) {
     for (source, reason) in [
         (
             good.replace("harap jumlah_bekerja = 1", "harap jumlah_bekerja = 2"),
-            "does not pass",
+            "tidak lulus",
         ),
         (
             good.replace("kuesioner keluarga", "kuesioner lain"),
-            "must stay",
+            "harus tetap",
         ),
-        (good.replace("versi 1 {", "versi 9 {"), "must be 1"),
+        (good.replace("versi 1 {", "versi 9 {"), "harus 1"),
         (good.replace("\"Survei\"", "\"Survei keluarga\""), ""),
     ] {
         c.call(
@@ -147,7 +147,7 @@ async fn from_draft_to_second_version(db: PgPool) {
         body["message"]
             .as_str()
             .unwrap()
-            .contains("changed from teks"),
+            .contains("berubah dari teks"),
         "{body}"
     );
 }

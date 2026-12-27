@@ -149,9 +149,7 @@ pub async fn assign_units(
         .iter()
         .any(|(user, _)| *user == to)
     {
-        return conflict(
-            "This worker has not been accepted in this campaign or has no account yet.",
-        );
+        return conflict("Petugas ini belum diterima di kegiatan ini atau belum punya akun.");
     }
     let docs = agora_response::ensure(cx, stage, units, Channel::FieldWorker).await?;
     let moved = agora_response::hand_over(cx, &docs, to).await?;
@@ -188,12 +186,12 @@ pub async fn assign_csv(
             (Some(unit), Some(user)) => plan.entry(*user).or_default().push((*unit).clone()),
             (None, _) => errors.push(
                 row.number,
-                format!("unit {} is not a target of this stage", row.get("unit")),
+                format!("unit {} bukan sasaran tahap ini", row.get("unit")),
             ),
             (_, None) => errors.push(
                 row.number,
                 format!(
-                    "worker {} has not been accepted or has no account yet",
+                    "petugas {} belum diterima atau belum punya akun",
                     row.get("petugas")
                 ),
             ),
@@ -269,7 +267,7 @@ pub async fn assign_auto(
 ) -> Result<u64> {
     let crew = crew(cx, stage.campaign_id).await?;
     if crew.is_empty() {
-        return conflict("No accepted worker has an account yet.");
+        return conflict("Belum ada petugas yang diterima dan punya akun.");
     }
     let held = holders(cx, stage, units).await?;
     let mut blocks: BTreeMap<&str, Vec<UnitRef>> = BTreeMap::new();
@@ -325,14 +323,14 @@ pub async fn transfer(
     to: Uuid,
     reason: &str,
 ) -> Result<u64> {
-    let reason = line(reason, "Transfer reason", 500)?;
+    let reason = line(reason, "Alasan pengalihan", 500)?;
     if from == to
         || !crew(cx, stage.campaign_id)
             .await?
             .iter()
             .any(|(user, _)| *user == to)
     {
-        return conflict("Choose another worker who has been accepted and has an account.");
+        return conflict("Pilih petugas lain yang sudah diterima dan punya akun.");
     }
     let docs = agora_response::open_held(cx, stage.id, from).await?;
     let ids: Vec<Uuid> = docs.iter().map(|d| d.0).collect();
@@ -361,9 +359,7 @@ pub async fn assign_blocks(
         .iter()
         .any(|(user, _)| *user == to)
     {
-        return conflict(
-            "This worker has not been accepted in this campaign or has no account yet.",
-        );
+        return conflict("Petugas ini belum diterima di kegiatan ini atau belum punya akun.");
     }
     let items: Vec<_> = codes.iter().map(|c| (None, c.clone())).collect();
     record(cx, actor, stage, &items, to, deadline, "").await

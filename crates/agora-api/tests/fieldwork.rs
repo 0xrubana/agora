@@ -78,7 +78,7 @@ async fn assignment_to_export(db: PgPool) {
             .await;
     assert_eq!(sent[0]["seq"], 3);
     assert!(
-        sent[1]["error"].as_str().unwrap().contains("transferred"),
+        sent[1]["error"].as_str().unwrap().contains("dialihkan"),
         "{sent}"
     );
 

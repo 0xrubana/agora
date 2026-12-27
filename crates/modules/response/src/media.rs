@@ -38,13 +38,13 @@ pub async fn save_media(
 ) -> Result<Media> {
     let mime = mime.split(';').next().unwrap_or_default().trim();
     if !MIMES.contains(&mime) {
-        return invalid("This file type is not supported. Use JPEG, PNG, WebP, audio, or PDF.");
+        return invalid("Jenis berkas ini tidak didukung. Pakai JPEG, PNG, WebP, audio, atau PDF.");
     }
     if bytes.is_empty() || bytes.len() > MAX_BYTES {
-        return invalid("A file may be at most 10 MB.");
+        return invalid("Ukuran berkas maksimal 10 MB.");
     }
     if !doc.status.editable() {
-        return conflict("This document has been submitted.");
+        return conflict("Dokumen ini sudah terkirim.");
     }
     let count = sqlx::query_scalar!(
         r#"SELECT count(*) AS "n!" FROM response.media WHERE response_id = $1"#,
@@ -53,7 +53,7 @@ pub async fn save_media(
     .fetch_one(&cx.db)
     .await?;
     if count >= MAX_FILES {
-        return invalid(format!("At most {MAX_FILES} files per document."));
+        return invalid(format!("Maksimal {MAX_FILES} berkas per dokumen."));
     }
     let digest = cx.vault.hash("media", &data_hex(bytes));
     let size = bytes.len() as i32;
@@ -71,7 +71,7 @@ pub async fn save_media(
     .execute(&cx.db)
     .await?;
     if saved.rows_affected() == 0 {
-        return conflict("This file ID is already in use.");
+        return conflict("ID berkas ini sudah dipakai.");
     }
     Ok(Media {
         id,
@@ -97,6 +97,6 @@ pub async fn load_media(cx: &Cx, doc: Uuid, id: Uuid) -> Result<(String, Vec<u8>
     )
     .fetch_optional(&cx.db)
     .await?
-    .ok_or(Error::NotFound("The file"))?;
+    .ok_or(Error::NotFound("Berkas"))?;
     Ok((row.mime, cx.vault.open(id.as_bytes(), &row.content)?))
 }

@@ -96,7 +96,7 @@
 				ready = loaded = true;
 				inspect();
 			},
-			() => (failure = 'The questionnaire engine cannot be loaded. Reload the page.')
+			() => (failure = 'Mesin kuesioner tidak bisa dimuat. Muat ulang halaman.')
 		);
 		return () => {
 			clearTimeout(checking);
@@ -158,8 +158,8 @@
 				saveError =
 					body?.message ??
 					(response?.type === 'opaqueredirect'
-						? 'Not saved: your session has ended. Sign in again in another tab, then retry.'
-						: 'Not saved: the server cannot be reached.');
+						? 'Belum tersimpan: sesi Anda sudah berakhir. Masuk lagi di tab lain, lalu coba lagi.'
+						: 'Belum tersimpan: server tidak bisa dihubungi.');
 				return;
 			}
 			revision = (await response.json()).revision;
@@ -243,7 +243,7 @@
 		</div>
 	{/if}
 
-	<div class="grid gap-3 xl:h-[calc(100dvh-8.5rem)] xl:min-h-[30rem] xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+	<div class="grid gap-3 xl:h-[calc(100dvh-8.5rem)] xl:min-h-[30rem] xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
 		<div class="h-[28rem] min-h-0 overflow-hidden rounded-xl border border-line bg-white xl:h-auto">
 			{#if visual}
 				{#key rewritten}{#if loaded}<Builder {source} onchange={changed} bind:block />{:else}<p class="hint p-5">Memuat perancang…</p>{/if}{/key}

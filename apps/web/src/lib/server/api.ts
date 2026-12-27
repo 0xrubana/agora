@@ -8,7 +8,7 @@ export function messageOf(result: Result<unknown>): string {
 	if (body && typeof body === 'object' && 'message' in body && typeof body.message === 'string') {
 		return body.message;
 	}
-	return 'The request cannot be processed.';
+	return 'Permintaan tidak bisa diproses.';
 }
 
 /** For `load`: returns the contents, or shows the error page. */

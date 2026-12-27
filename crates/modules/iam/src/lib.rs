@@ -131,21 +131,21 @@ impl From<UserRow> for User {
 
 #[derive(Debug, thiserror::Error)]
 pub enum IamError {
-    #[error("Wrong email or password.")]
+    #[error("Email atau kata sandi salah.")]
     InvalidCredentials,
-    #[error("Too many attempts. Try again in 15 minutes.")]
+    #[error("Terlalu banyak percobaan. Coba lagi dalam 15 menit.")]
     TooManyAttempts,
-    #[error("The current password is wrong.")]
+    #[error("Kata sandi saat ini salah.")]
     WrongPassword,
     #[error("{0}")]
     Invalid(&'static str),
-    #[error("The email is already used by another account.")]
+    #[error("Email sudah dipakai akun lain.")]
     EmailTaken,
-    #[error("There must be at least one active system admin.")]
+    #[error("Harus ada paling sedikit satu admin sistem yang aktif.")]
     LastAdmin,
-    #[error("For your own account, use the change password menu.")]
+    #[error("Untuk akun sendiri, gunakan menu ganti kata sandi.")]
     OwnPassword,
-    #[error("The user was not found.")]
+    #[error("Pengguna tidak ditemukan.")]
     NotFound,
     #[error(transparent)]
     Database(#[from] sqlx::Error),
@@ -163,6 +163,6 @@ fn normalize_email(email: &str) -> Result<String, IamError> {
     if valid {
         Ok(email)
     } else {
-        Err(IamError::Invalid("The email address is not valid."))
+        Err(IamError::Invalid("Alamat email tidak valid."))
     }
 }

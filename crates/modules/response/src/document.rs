@@ -259,7 +259,7 @@ async fn fetch(conn: &mut PgConnection, id: Uuid, lock: bool) -> Result<Document
     )
     .fetch_optional(conn)
     .await?
-    .ok_or(Error::NotFound("The document"))
+    .ok_or(Error::NotFound("Dokumen"))
 }
 
 pub async fn list(
@@ -353,7 +353,7 @@ pub async fn view(cx: &Cx, doc: &Document) -> Result<View> {
 /// Receives events. Those already received are skipped, so repeating a submission is safe.
 pub async fn push(cx: &Cx, id: Uuid, author: Author, events: &[AnswerEvent]) -> Result<Accepted> {
     if events.len() > MAX_EVENTS {
-        return invalid(format!("At most {MAX_EVENTS} events per submission."));
+        return invalid(format!("Maksimal {MAX_EVENTS} peristiwa per kiriman."));
     }
     let mut tx = cx.db.begin().await?;
     let doc = fetch(&mut tx, id, true).await?;
@@ -383,7 +383,7 @@ pub async fn push(cx: &Cx, id: Uuid, author: Author, events: &[AnswerEvent]) -> 
         });
     }
     if !doc.status.editable() {
-        return conflict("This document has been submitted, so its answers cannot be changed.");
+        return conflict("Dokumen ini sudah terkirim, jadi isiannya tidak bisa diubah.");
     }
 
     let compiled = agora_questionnaire::compiled(&mut *tx, doc.form_id, doc.form_version).await?;
@@ -398,16 +398,14 @@ pub async fn push(cx: &Cx, id: Uuid, author: Author, events: &[AnswerEvent]) -> 
     for event in &fresh {
         let bytes = serde_json::to_vec(&event.change).map_err(agora_iam::common::internal)?;
         if bytes.len() > MAX_EVENT_BYTES {
-            return invalid("An answer is too long.");
+            return invalid("Satu jawaban terlalu panjang.");
         }
         if let Change::Answer {
             variable, answer, ..
         } = &event.change
         {
             let Some(variable) = variables.iter().find(|v| v.id == *variable) else {
-                return invalid(format!(
-                    "Variable {variable} does not exist in this questionnaire."
-                ));
+                return invalid(format!("Variabel {variable} tidak ada di kuesioner ini."));
             };
             sensitive |= variable.confidentiality == Some(Confidentiality::Confidential)
                 && matches!(answer, Some(Answer::Value(_)));
@@ -428,11 +426,11 @@ pub async fn push(cx: &Cx, id: Uuid, author: Author, events: &[AnswerEvent]) -> 
         payloads.push(cx.vault.seal(event.id.as_bytes(), &bytes)?);
     }
     if answers.rows.values().any(|rows| rows.len() > MAX_ROWS) {
-        return invalid(format!("At most {MAX_ROWS} rows per list."));
+        return invalid(format!("Maksimal {MAX_ROWS} baris per daftar."));
     }
     let content = serde_json::to_vec(&answers).map_err(agora_iam::common::internal)?;
     if content.len() > MAX_ANSWERS_BYTES {
-        return invalid("The responses in this document are too large.");
+        return invalid("Isian dokumen ini terlalu besar.");
     }
 
     let fresh_ids: Vec<Uuid> = fresh.iter().map(|e| e.id).collect();
@@ -528,7 +526,7 @@ pub async fn submit(cx: &Cx, id: Uuid, author: Author) -> Result<Vec<agora_form:
         return Ok(vec![]); // resubmission because the first reply never arrived
     }
     if !doc.status.editable() {
-        return conflict("This document cannot be submitted again.");
+        return conflict("Dokumen ini tidak bisa dikirim lagi.");
     }
     let compiled = agora_questionnaire::compiled(&mut *tx, doc.form_id, doc.form_version).await?;
     let form = &compiled.form;
@@ -540,12 +538,12 @@ pub async fn submit(cx: &Cx, id: Uuid, author: Author) -> Result<Vec<agora_form:
             .iter()
             .find(|m| m.level == agora_form::Level::Error);
         return invalid(match blocking {
-            Some(m) => format!("Cannot submit yet. {}", m.text),
+            Some(m) => format!("Belum bisa dikirim. {}", m.text),
             None if view.missing > 0 => format!(
-                "Cannot submit yet: {} required questions are unanswered.",
+                "Belum bisa dikirim: {} pertanyaan wajib belum dijawab.",
                 view.missing
             ),
-            None => "Cannot submit yet: some warnings need a reason.".to_owned(),
+            None => "Belum bisa dikirim: ada peringatan yang perlu diberi alasan.".to_owned(),
         });
     }
 
@@ -631,13 +629,13 @@ pub async fn change_status(
     );
     if !allowed {
         return conflict(format!(
-            "A document with status {} cannot become {}. Reload this page.",
+            "Dokumen berstatus {} tidak bisa menjadi {}. Muat ulang halaman ini.",
             doc.status.as_str().replace('_', " "),
             to.as_str().replace('_', " ")
         ));
     }
     if doc.status == Status::Final && reason.is_empty() {
-        return invalid("Write the reason for reopening a final document.");
+        return invalid("Tulis alasan membuka kembali dokumen final.");
     }
     set_status(&mut tx, &doc, to, author, &reason).await?;
     tx.commit().await?;
@@ -647,12 +645,12 @@ pub async fn change_status(
 pub async fn visit(cx: &Cx, id: Uuid, author: Author, new: NewVisit) -> Result<Document> {
     let note = paragraph(&new.note, "Notes", 1000)?;
     if new.close && new.outcome == Outcome::Revisit {
-        return invalid("A case with a scheduled revisit cannot be closed yet.");
+        return invalid("Kasus dengan janji ulang belum bisa ditutup.");
     }
     let mut tx = cx.db.begin().await?;
     let doc = fetch(&mut tx, id, true).await?;
     if !doc.status.editable() {
-        return conflict("This document has been submitted or closed.");
+        return conflict("Dokumen ini sudah terkirim atau ditutup.");
     }
     sqlx::query!(
         "INSERT INTO response.visit (id, response_id, outcome, note, user_id)
@@ -740,7 +738,7 @@ pub async fn create_repeat(cx: &Cx, origin: &Document, holder: Uuid) -> Result<U
     .execute(&cx.db)
     .await
     .map_err(agora_iam::common::unique(
-        "This unit already has a re-interview.",
+        "Unit ini sudah punya wawancara ulang.",
     ))?;
     Ok(id)
 }

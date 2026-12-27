@@ -125,14 +125,13 @@ async fn choose(
     let (stage, reach) = member.stage(&state, id, &REVIEWERS).await?;
     stage.require_running()?;
     if !(1..=20).contains(&body.per_worker) {
-        return Err(Error::Invalid("Choose 1 to 20 documents per worker.".into()).into());
+        return Err(Error::Invalid("Pilih 1 sampai 20 dokumen per petugas.".into()).into());
     }
     let user = agora_iam::get_user(&state.cx.db, actor.org_id, body.to).await?;
     if !user.active || !user.has_role(Role::FieldWorker) {
-        return Err(Error::Invalid(
-            "The re-interviewer must be an active field worker account.".into(),
-        )
-        .into());
+        return Err(
+            Error::Invalid("Pewawancara ulang harus akun petugas yang aktif.".into()).into(),
+        );
     }
     let per_worker = body.per_worker as usize;
     let count =

@@ -154,7 +154,7 @@ async fn decide(
     // This list is already filtered by campaign and region.
     let waiting = agora_sample::replacements(&state.cx, id, &reach).await?;
     if !waiting.iter().any(|r| r.id == replacement) {
-        return Err(agora_iam::Error::NotFound("The replacement request").into());
+        return Err(agora_iam::Error::NotFound("Permintaan penggantian").into());
     }
     agora_sample::decide_replacement(&state.cx, actor, replacement, body.approve).await?;
     Ok(StatusCode::NO_CONTENT)

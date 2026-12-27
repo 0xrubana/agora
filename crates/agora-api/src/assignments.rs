@@ -104,7 +104,7 @@ async fn assign(
             units.retain(|u| u.region_code.starts_with(&region) && !held.contains_key(&u.id));
             if units.is_empty() {
                 return Err(Error::Conflict(
-                    "There are no unassigned units in this region.".into(),
+                    "Tidak ada unit yang belum dibagi di wilayah ini.".into(),
                 )
                 .into());
             }
@@ -131,7 +131,7 @@ async fn transfer(
         .any(|(_, region)| !agora_iam::covers(&reach, region))
     {
         return Err(Error::Conflict(
-            "Some of this worker's tasks are outside your region. Ask the campaign manager to move them.".into(),
+            "Sebagian tugas petugas ini di luar wilayah Anda. Minta manajer kegiatan memindahkannya.".into(),
         )
         .into());
     }

@@ -11,6 +11,7 @@ mod diag;
 mod eval;
 mod expr;
 mod lexer;
+mod limits;
 mod model;
 mod parser;
 mod printer;

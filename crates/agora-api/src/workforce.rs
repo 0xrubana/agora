@@ -136,20 +136,20 @@ async fn account(
     let actor = member.need(&MANAGER)?;
     let worker = agora_workforce::get_worker(&state.cx, actor.org_id, id).await?;
     if worker.user_id.is_some() {
-        return Err(Error::Conflict("This worker already has an account.".into()).into());
+        return Err(Error::Conflict("Petugas ini sudah punya akun.".into()).into());
     }
     if worker.email.is_empty() {
-        return Err(Error::Conflict("Enter an email address for this worker first.".into()).into());
+        return Err(Error::Conflict("Isi alamat email petugas ini dulu.".into()).into());
     }
     let mut scopes = vec![];
     let mut roles = vec![Role::FieldWorker];
     if body.role == StaffRole::Supervisor {
         let campaign = body
             .campaign_id
-            .ok_or(Error::Invalid("Choose the campaign to supervise.".into()))?;
+            .ok_or(Error::Invalid("Pilih kegiatan yang diawasi.".into()))?;
         let reach = member.reach(&state, campaign, &MANAGER).await?;
         if !agora_iam::covers(&reach, &body.region_code) {
-            return Err(Error::Invalid("This region is outside your scope.".into()).into());
+            return Err(Error::Invalid("Wilayah ini di luar jangkauan Anda.".into()).into());
         }
         roles.push(Role::Supervisor);
         scopes.push(Scope {
@@ -291,5 +291,5 @@ async fn check_letter(
     )
     .await?;
     let found = agora_workforce::check_letter(&state.cx, &token).await?;
-    Ok(Json(found.ok_or(Error::NotFound("The assignment letter"))?))
+    Ok(Json(found.ok_or(Error::NotFound("Surat tugas"))?))
 }

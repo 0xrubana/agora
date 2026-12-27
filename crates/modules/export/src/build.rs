@@ -216,6 +216,9 @@ impl Source<'_> {
                     Cell::Text(column.name.clone()),
                     Cell::Text(column.label.clone()),
                     Cell::Text(if column.numeric { "bilangan" } else { "teks" }.into()),
+                    Cell::Text(variable.map(width).unwrap_or_default()),
+                    Cell::Text(limit(variable.and_then(|v| v.min))),
+                    Cell::Text(limit(variable.and_then(|v| v.max))),
                     Cell::Text(variable.and_then(|v| v.unit.clone()).unwrap_or_default()),
                     Cell::Text(codes.join("; ")),
                     text(variable.and_then(|v| v.concept.as_ref())),
@@ -228,8 +231,11 @@ impl Source<'_> {
             ("kolom", "Kolom"),
             ("label", "Label"),
             ("jenis", "Jenis"),
+            ("lebar", "Lebar"),
+            ("min", "Minimum"),
+            ("maks", "Maksimum"),
             ("satuan", "Satuan"),
-            ("kode", "Code list"),
+            ("kode", "Daftar kode"),
             ("konsep", "Konsep"),
             ("id_variabel", "ID tetap variabel"),
         ];
@@ -239,6 +245,19 @@ impl Source<'_> {
             rows,
         }
     }
+}
+
+/// Written as in the questionnaire text, for example `8,2`.
+fn width(v: &Variable) -> String {
+    match (v.width, v.decimals) {
+        (Some(width), Some(decimals)) => format!("{width},{decimals}"),
+        (Some(width), None) => width.to_string(),
+        _ => String::new(),
+    }
+}
+
+fn limit(n: Option<f64>) -> String {
+    n.map(|n| n.to_string()).unwrap_or_default()
 }
 
 fn doc_rows(answers: &Answers, roster: &str) -> usize {
@@ -259,7 +278,7 @@ pub async fn build(
     let form = &compiled.form;
     let mut docs = agora_response::final_documents(cx, stage).await?;
     if docs.is_empty() {
-        return conflict("There are no approved documents to export yet.");
+        return conflict("Belum ada dokumen yang disetujui untuk diekspor.");
     }
     let public = level == Level::Public;
     // Responses that do not match the frame are reported separately through the dihitung column.
@@ -300,7 +319,7 @@ pub async fn build(
             if public {
                 "Kode kabupaten/kota"
             } else {
-                "Region code"
+                "Kode wilayah"
             },
         ),
         Column::text("cara_isi", "Cara pengisian"),

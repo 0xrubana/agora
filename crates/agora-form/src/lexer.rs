@@ -50,7 +50,7 @@ pub fn lex(source: &str) -> Result<Vec<(Token, Span)>, Diag> {
             let number = source[start..at].parse().ok().filter(|n: &f64| *n < 1e15);
             Token::Num(
                 number
-                    .ok_or_else(|| Diag::error(Span::new(start, at), "The number is too large."))?,
+                    .ok_or_else(|| Diag::error(Span::new(start, at), "Bilangan terlalu besar."))?,
             )
         } else if byte == b'"' {
             let (text, end) = string(source, start)?;
@@ -63,7 +63,7 @@ pub fn lex(source: &str) -> Result<Vec<(Token, Span)>, Diag> {
             let c = source[at..].chars().next().unwrap_or(' ');
             return Err(Diag::error(
                 Span::new(at, at + c.len_utf8()),
-                format!("Tanda \"{c}\" is not recognised."),
+                format!("Tanda \"{c}\" tidak dikenal."),
             ));
         };
         tokens.push((token, Span::new(start, at)));
@@ -85,7 +85,7 @@ fn string(source: &str, start: usize) -> Result<(String, usize), Diag> {
                     let at = start + 1 + offset;
                     return Err(Diag::error(
                         Span::new(at, at + 1),
-                        "Only \" or \\ may follow \\.",
+                        "Setelah \\ hanya boleh ada \" atau \\.",
                     ));
                 }
             },
@@ -101,6 +101,6 @@ fn string(source: &str, start: usize) -> Result<(String, usize), Diag> {
     }
     Err(Diag::error(
         Span::new(start, start + 1),
-        "This text is not closed with a quotation mark.",
+        "Teks ini belum ditutup dengan tanda kutip.",
     ))
 }

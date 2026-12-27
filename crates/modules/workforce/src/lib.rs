@@ -150,7 +150,7 @@ pub async fn get_worker(cx: &Cx, org: Uuid, id: Uuid) -> Result<Worker> {
     )
     .fetch_optional(&cx.db)
     .await?
-    .ok_or(Error::NotFound("The worker"))
+    .ok_or(Error::NotFound("Petugas"))
 }
 
 pub async fn save_worker(
@@ -159,11 +159,11 @@ pub async fn save_worker(
     id: Option<Uuid>,
     input: WorkerInput,
 ) -> Result<Worker> {
-    let code = line(&input.code, "Worker code", 32)?;
-    let name = line(&input.name, "Name", 120)?;
-    let phone = optional_line(&input.phone, "Phone", 40)?;
+    let code = line(&input.code, "Kode petugas", 32)?;
+    let name = line(&input.name, "Nama", 120)?;
+    let phone = optional_line(&input.phone, "Telepon", 40)?;
     let email = optional_line(&input.email, "Email", 254)?.to_lowercase();
-    let region = optional_line(&input.region_code, "Region code", 32)?;
+    let region = optional_line(&input.region_code, "Kode wilayah", 32)?;
     let notes = paragraph(&input.notes, "Notes", 2000)?;
     if let Some(id) = id {
         get_worker(cx, org, id).await?;
@@ -186,7 +186,7 @@ pub async fn save_worker(
     )
     .execute(&cx.db)
     .await
-    .map_err(unique("The worker code is already in use."))?;
+    .map_err(unique("Kode petugas sudah dipakai."))?;
     get_worker(cx, org, id).await
 }
 
@@ -206,7 +206,7 @@ pub async fn import_workers(cx: &Cx, org: Uuid, csv: &str) -> Result<usize> {
         ]) {
             match optional_line(row.get(name), name, max) {
                 Ok(value) if value.is_empty() && (name == "kode" || name == "nama") => {
-                    errors.push(row.number, format!("{name} is required"));
+                    errors.push(row.number, format!("{name} wajib diisi"));
                 }
                 Ok(value) => column.push(value),
                 Err(e) => errors.push(row.number, e),
@@ -215,7 +215,7 @@ pub async fn import_workers(cx: &Cx, org: Uuid, csv: &str) -> Result<usize> {
         if !seen.insert(row.get("kode")) {
             errors.push(
                 row.number,
-                format!("code {} appears twice", row.get("kode")),
+                format!("kode {} muncul dua kali", row.get("kode")),
             );
         }
     }
@@ -251,9 +251,9 @@ pub async fn link_account(cx: &Cx, org: Uuid, worker: Uuid, user: Uuid) -> Resul
     )
     .execute(&cx.db)
     .await
-    .map_err(unique("This account is already used by another worker."))?;
+    .map_err(unique("Akun ini sudah dipakai petugas lain."))?;
     if done.rows_affected() == 0 {
-        return conflict("This worker already has an account.");
+        return conflict("Petugas ini sudah punya akun.");
     }
     Ok(())
 }
@@ -325,10 +325,10 @@ pub async fn set_staff(
 ) -> Result<()> {
     let found = get_worker(cx, actor.org_id, worker).await?;
     if !found.active && input.status == EngagementStatus::Accepted {
-        return conflict("This worker is no longer active.");
+        return conflict("Petugas ini sudah tidak aktif.");
     }
-    let contract = optional_line(&input.contract_no, "Contract number", 80)?;
-    let letter = optional_line(&input.letter_no, "Assignment letter number", 80)?;
+    let contract = optional_line(&input.contract_no, "Nomor kontrak", 80)?;
+    let letter = optional_line(&input.letter_no, "Nomor surat tugas", 80)?;
     sqlx::query!(
         "INSERT INTO workforce.engagement
              (campaign_id, worker_id, role, status, contract_no, letter_no, letter_until)
@@ -370,7 +370,7 @@ pub async fn import_training(cx: &Cx, campaign: Uuid, csv: &str) -> Result<usize
             (None, ..) => errors.push(
                 row.number,
                 format!(
-                    "worker {} is not registered in this campaign",
+                    "petugas {} belum terdaftar di kegiatan ini",
                     row.get("kode")
                 ),
             ),
@@ -382,7 +382,7 @@ pub async fn import_training(cx: &Cx, campaign: Uuid, csv: &str) -> Result<usize
             }
             _ => errors.push(
                 row.number,
-                "enter pelatihan, a numeric nilai, and lulus as ya or tidak",
+                "isi pelatihan, nilai angka, dan lulus ya atau tidak",
             ),
         }
     }
@@ -418,13 +418,13 @@ pub async fn teams(cx: &Cx, campaign: Uuid) -> Result<Vec<Team>> {
 }
 
 pub async fn save_team(cx: &Cx, campaign: Uuid, id: Option<Uuid>, input: TeamInput) -> Result<()> {
-    let name = line(&input.name, "Team name", 80)?;
+    let name = line(&input.name, "Nama tim", 80)?;
     if !(1..=100).contains(&input.max_members) {
-        return invalid("The member limit must be 1 to 100.");
+        return invalid("Batas anggota harus 1 sampai 100.");
     }
     if input.members.len() > input.max_members as usize {
         return invalid(format!(
-            "This team has {} workers, above the limit of {}.",
+            "Tim ini berisi {} petugas, melebihi batas {}.",
             input.members.len(),
             input.max_members
         ));
@@ -436,15 +436,15 @@ pub async fn save_team(cx: &Cx, campaign: Uuid, id: Option<Uuid>, input: TeamInp
             .any(|s| s.worker_id == id && s.role == role && s.status == EngagementStatus::Accepted)
     };
     if !is(input.supervisor_id, StaffRole::Supervisor) {
-        return invalid("The team supervisor must be accepted as a supervisor.");
+        return invalid("Pengawas tim harus berstatus diterima sebagai pengawas.");
     }
     if !input.members.iter().all(|m| is(*m, StaffRole::FieldWorker)) {
-        return invalid("Every team member must be accepted as a field worker.");
+        return invalid("Semua anggota tim harus berstatus diterima sebagai petugas.");
     }
     if let Some(id) = id
         && !teams(cx, campaign).await?.iter().any(|t| t.id == id)
     {
-        return Err(Error::NotFound("The team"));
+        return Err(Error::NotFound("Tim"));
     }
     let id = id.unwrap_or_else(Uuid::now_v7);
     let mut tx = cx.db.begin().await?;
@@ -460,7 +460,7 @@ pub async fn save_team(cx: &Cx, campaign: Uuid, id: Option<Uuid>, input: TeamInp
     )
     .execute(&mut *tx)
     .await
-    .map_err(unique("The team name is already in use."))?;
+    .map_err(unique("Nama tim sudah dipakai."))?;
     sqlx::query!("DELETE FROM workforce.team_member WHERE team_id = $1", id)
         .execute(&mut *tx)
         .await?;
@@ -473,7 +473,7 @@ pub async fn save_team(cx: &Cx, campaign: Uuid, id: Option<Uuid>, input: TeamInp
     )
     .execute(&mut *tx)
     .await
-    .map_err(unique("Some workers are already members of another team."))?;
+    .map_err(unique("Ada petugas yang sudah menjadi anggota tim lain."))?;
     Ok(tx.commit().await?)
 }
 
@@ -486,7 +486,7 @@ pub async fn delete_team(cx: &Cx, campaign: Uuid, id: Uuid) -> Result<()> {
     .execute(&cx.db)
     .await?;
     if done.rows_affected() == 0 {
-        return Err(Error::NotFound("The team"));
+        return Err(Error::NotFound("Tim"));
     }
     Ok(())
 }
@@ -508,12 +508,12 @@ pub async fn letter(cx: &Cx, org: Uuid, campaign: Uuid, worker: Uuid) -> Result<
     let found = staff
         .into_iter()
         .find(|s| s.worker_id == worker)
-        .ok_or(Error::NotFound("The worker"))?;
+        .ok_or(Error::NotFound("Petugas"))?;
     if found.status != EngagementStatus::Accepted {
-        return conflict("Assignment letters are only for accepted workers.");
+        return conflict("Surat tugas hanya untuk petugas yang diterima.");
     }
     let (Some(valid_until), false) = (found.letter_until, found.letter_no.is_empty()) else {
-        return conflict("Enter the number and validity period of the assignment letter first.");
+        return conflict("Isi nomor dan masa berlaku surat tugas dulu.");
     };
     Ok(Letter {
         token: letter_token(cx, campaign, worker, &found.letter_no),

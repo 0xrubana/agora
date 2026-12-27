@@ -51,13 +51,9 @@ pub async fn verify(password: String, hash: Option<String>) -> Result<bool, IamE
 
 pub fn check_strength(password: &str) -> Result<(), IamError> {
     match password.chars().count() {
-        0..10 => Err(IamError::Invalid(
-            "The new password must have at least 10 characters.",
-        )),
+        0..10 => Err(IamError::Invalid("Kata sandi baru minimal 10 karakter.")),
         10..=128 => Ok(()),
-        _ => Err(IamError::Invalid(
-            "The new password may have at most 128 characters.",
-        )),
+        _ => Err(IamError::Invalid("Kata sandi baru maksimal 128 karakter.")),
     }
 }
 

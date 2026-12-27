@@ -136,7 +136,7 @@ async fn invite(
     let units = crate::stage_units(&state, &stage, &reach).await?;
     if units.is_empty() {
         return Err(Error::Conflict(
-            "There are no units to invite yet. Upload the unit list first.".into(),
+            "Belum ada unit untuk diundang. Unggah daftar unit dulu.".into(),
         )
         .into());
     }
@@ -195,10 +195,10 @@ async fn email(
 ) -> Result<Json<SentEmail>, ApiError> {
     let (stage, reach) = member.stage(&state, id, &MANAGER).await?;
     stage.require_running()?;
-    let subject = agora_iam::common::line(&body.subject, "Email subject", 200)?;
-    let text = agora_iam::common::paragraph(&body.body, "Email body", 5000)?;
+    let subject = agora_iam::common::line(&body.subject, "Judul email", 200)?;
+    let text = agora_iam::common::paragraph(&body.body, "Isi email", 5000)?;
     if !text.contains("{tautan}") {
-        return Err(Error::Invalid("The email body must contain {tautan}.".into()).into());
+        return Err(Error::Invalid("Isi email harus memuat {tautan}.".into()).into());
     }
     let base = body.base_url.trim_end_matches('/');
     let items = rows(&state, &stage, &reach, true).await?;
@@ -299,7 +299,7 @@ async fn decide(
                 .into_iter()
                 .find(|u| u.code.eq_ignore_ascii_case(code));
             let unit = unit.ok_or_else(|| {
-                Error::Invalid(format!("Unit code {code} is not a target of this stage."))
+                Error::Invalid(format!("Kode unit {code} tidak ada di sasaran tahap ini."))
             })?;
             Some((unit.id, unit.region_code))
         }

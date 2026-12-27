@@ -102,7 +102,7 @@ pub(crate) fn code_hash(cx: &Cx, purpose: &str, code: &str) -> Vec<u8> {
 
 fn future(at: OffsetDateTime) -> Result<()> {
     if at <= OffsetDateTime::now_utc() {
-        return invalid("The link deadline must be in the future.");
+        return invalid("Batas waktu tautan harus di masa depan.");
     }
     Ok(())
 }
@@ -159,11 +159,11 @@ pub async fn create_generic(
     new: NewGenericLink,
 ) -> Result<Uuid> {
     stage.form()?;
-    let label = line(&new.label, "Link name", 120)?;
-    let region = optional_line(&new.region_code, "Region code", 32)?;
+    let label = line(&new.label, "Nama tautan", 120)?;
+    let region = optional_line(&new.region_code, "Kode wilayah", 32)?;
     future(new.expires_at)?;
     if new.quota.is_some_and(|q| q < 1) {
-        return invalid("The quota must be greater than zero.");
+        return invalid("Kuota harus lebih dari nol.");
     }
     if !region.is_empty() {
         let codes = [region.clone()];
@@ -171,7 +171,7 @@ pub async fn create_generic(
             .await?
             .is_empty()
         {
-            return invalid(format!("Region code {region} does not exist."));
+            return invalid(format!("Kode wilayah {region} belum ada."));
         }
     }
     let id = Uuid::now_v7();
@@ -299,7 +299,7 @@ pub async fn revoke(cx: &Cx, stage: Uuid, id: Uuid) -> Result<()> {
     .execute(&mut *tx)
     .await?;
     if done.rows_affected() == 0 {
-        return Err(Error::NotFound("The link"));
+        return Err(Error::NotFound("Tautan"));
     }
     sqlx::query!(
         "DELETE FROM response.respondent_session WHERE link_id = $1",
@@ -323,7 +323,7 @@ pub async fn reissue(cx: &Cx, stage: Uuid, id: Uuid, expires_at: OffsetDateTime)
     )
     .fetch_optional(&mut *tx)
     .await?
-    .ok_or(Error::NotFound("The link"))?;
+    .ok_or(Error::NotFound("Tautan"))?;
     let generation = link.generation + 1;
     sqlx::query!(
         "UPDATE response.access_link
@@ -402,7 +402,7 @@ pub async fn decide_candidate(
         .await
         .map_err(|e| match e.as_database_error() {
             Some(d) if d.is_unique_violation() => Error::Conflict(
-                "This unit already has a document. Keep this response separate, or choose another unit.".into(),
+                "Unit ini sudah punya dokumen. Simpan isian ini terpisah, atau pilih unit lain.".into(),
             ),
             _ => e.into(),
         })?;
@@ -421,7 +421,7 @@ pub async fn decide_candidate(
     .execute(&mut *tx)
     .await?;
     if done.rows_affected() == 0 {
-        return conflict("This response has already been decided.");
+        return conflict("Isian ini sudah diputuskan.");
     }
     Ok(tx.commit().await?)
 }

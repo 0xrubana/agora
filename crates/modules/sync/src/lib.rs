@@ -106,7 +106,7 @@ pub async fn pull(cx: &Cx, actor: Actor, page: u32) -> Result<Package> {
 pub async fn push(cx: &Cx, actor: Actor, uploads: Vec<Upload>) -> Result<Vec<UploadResult>> {
     if uploads.len() > 200 {
         return Err(Error::Invalid(
-            "At most 200 documents per submission.".into(),
+            "Paling banyak 200 dokumen sekali kirim.".into(),
         ));
     }
     let author = Author {
@@ -119,7 +119,7 @@ pub async fn push(cx: &Cx, actor: Actor, uploads: Vec<Upload>) -> Result<Vec<Upl
             let doc = agora_response::get(cx, upload.response_id).await?;
             if doc.org_id != actor.org_id || doc.holder != Some(actor.user_id) {
                 return Err(Error::Conflict(
-                    "This document was transferred to another worker.".into(),
+                    "Dokumen ini sudah dialihkan ke petugas lain.".into(),
                 ));
             }
             let stage = agora_campaign::find_stage(cx, doc.stage_id).await?;

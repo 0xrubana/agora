@@ -81,7 +81,7 @@ export class EventQueue {
 			if (!response?.ok) {
 				if (response && response.status >= 400 && response.status < 500 && response.status !== 429) {
 					const body = await response.json().catch(() => null);
-					this.rejected = body?.message ?? 'The answers cannot be saved. Reload the page.';
+					this.rejected = body?.message ?? 'Jawaban tidak bisa disimpan. Muat ulang halaman.';
 				} else {
 					this.offline = true;
 					this.#later(RETRY);

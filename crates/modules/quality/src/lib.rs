@@ -218,13 +218,13 @@ pub async fn notes(cx: &Cx, response: Uuid) -> Result<Vec<ReviewNote>> {
 pub async fn review(cx: &Cx, actor: Actor, doc: &Document, input: ReviewInput) -> Result<Document> {
     if doc.holder == Some(actor.user_id) {
         return Err(Error::Conflict(
-            "A document must be reviewed by someone other than the person who filled it in.".into(),
+            "Dokumen harus diperiksa orang lain, bukan pengisinya.".into(),
         ));
     }
     let note = paragraph(&input.note, "Notes", 2000)?;
     let returned = input.decision == Decision::Returned;
     if returned && note.is_empty() && input.notes.is_empty() {
-        return invalid("Write a note about what needs to be fixed.");
+        return invalid("Tulis catatan tentang apa yang perlu diperbaiki.");
     }
     let form = agora_questionnaire::compiled(&cx.db, doc.form_id, doc.form_version).await?;
     let mut sealed = vec![];
@@ -236,7 +236,7 @@ pub async fn review(cx: &Cx, actor: Actor, doc: &Document, input: ReviewInput) -
             .iter()
             .any(|v| v.id == n.variable_id)
         {
-            return invalid("A note points to a question that does not exist.");
+            return invalid("Catatan menunjuk pertanyaan yang tidak ada.");
         }
         let text = paragraph(&n.text, "Notes", 1000)?;
         if text.is_empty() {

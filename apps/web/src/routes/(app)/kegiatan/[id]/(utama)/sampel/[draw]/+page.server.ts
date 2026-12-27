@@ -7,6 +7,6 @@ export const load = async ({ locals, params }) => {
 		locals.api.GET('/v1/campaigns/{id}/samples/{draw}/units', { params: { path: { id: params.id, draw: params.draw } } })
 	]);
 	const draw = unwrap(samples).find((s) => s.id === params.draw);
-	if (!draw) error(404, 'The sample was not found.');
+	if (!draw) error(404, 'Sampel tidak ditemukan.');
 	return { draw, units: unwrap(units) };
 };

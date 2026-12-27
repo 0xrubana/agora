@@ -83,6 +83,17 @@ pub struct Variable {
     pub roster: Option<String>,
     #[serde(flatten)]
     pub data_type: DataType,
+    /// Characters for text, digits for numbers (decimals included).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub width: Option<u32>,
+    /// Digits after the comma, for decimals with a width.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub decimals: Option<u32>,
+    /// Smallest and largest number accepted.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub min: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub max: Option<f64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub unit: Option<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -176,6 +187,24 @@ pub enum BlockMode {
     EachRow,
 }
 
+/// The order in which a roster block is filled in.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum FillOrder {
+    /// Every question for one row, then the next row.
+    #[default]
+    #[serde(rename = "serial")]
+    Serial,
+    /// One question for every row, then the next question.
+    #[serde(rename = "paralel")]
+    Parallel,
+}
+
+impl FillOrder {
+    fn is_serial(&self) -> bool {
+        *self == FillOrder::Serial
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Block {
     pub id: String,
@@ -185,6 +214,8 @@ pub struct Block {
     pub roster: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub block_mode: Option<BlockMode>,
+    #[serde(default, skip_serializing_if = "FillOrder::is_serial")]
+    pub fill_order: FillOrder,
     pub questions: Vec<Question>,
     #[serde(skip)]
     pub span: Span,

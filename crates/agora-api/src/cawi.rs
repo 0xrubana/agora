@@ -51,7 +51,9 @@ impl FromRequestParts<AppState> for Visitor {
 
     async fn from_request_parts(parts: &mut Parts, _: &AppState) -> Result<Self, ApiError> {
         let ip = parts.headers.get("x-agora-visitor");
-        let ip = ip.and_then(|v| v.to_str().ok()).unwrap_or("unknown");
+        let ip = ip
+            .and_then(|v| v.to_str().ok())
+            .unwrap_or("tidak diketahui");
         Ok(Visitor(ip.chars().take(64).collect()))
     }
 }
@@ -79,10 +81,7 @@ impl Respondent {
     fn author(&self) -> Result<Author, ApiError> {
         self.0.stage.require_running()?;
         if self.0.document.holder.is_some() {
-            return Err(Error::Conflict(
-                "This response is being continued by a field worker.".into(),
-            )
-            .into());
+            return Err(Error::Conflict("Isian ini sedang dilanjutkan petugas.".into()).into());
         }
         Ok(Author {
             kind: AuthorKind::Respondent,
@@ -201,7 +200,7 @@ async fn email_code(
 ) -> Result<StatusCode, ApiError> {
     let email = body.email.trim().to_lowercase();
     if !email.contains('@') || email.len() > 254 {
-        return Err(Error::Invalid("The email address is not valid.".into()).into());
+        return Err(Error::Invalid("Alamat email tidak valid.".into()).into());
     }
     rate(&state.cx, "emails per address", &email, 3, MINUTES_15).await?;
     rate(&state.cx, "emails per visitor", &ip, 20, MINUTES_15).await?;
@@ -233,7 +232,7 @@ async fn start(
     let link = agora_response::find_link(&state.cx, &body.token, "").await?;
     tenant::enter(link.org_id);
     if link.unit_id.is_some() {
-        return Err(Error::Invalid("This link is not a public link.".into()).into());
+        return Err(Error::Invalid("Tautan ini bukan tautan umum.".into()).into());
     }
     let stage = agora_response::link_running(&state.cx, &link).await?;
     let everywhere = [String::new()];

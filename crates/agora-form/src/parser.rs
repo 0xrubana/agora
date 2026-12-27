@@ -133,13 +133,13 @@ impl Parser {
         let found = match self.peek() {
             Token::Ident(name) => format!("\"{name}\""),
             Token::Num(n) => format!("\"{n}\""),
-            Token::Str(_) => "text in quotes".to_owned(),
+            Token::Str(_) => "teks dalam tanda kutip".to_owned(),
             Token::Sym(symbol) => format!("\"{symbol}\""),
-            Token::Eof => "end of text".to_owned(),
+            Token::Eof => "akhir teks".to_owned(),
         };
         Err(Diag::error(
             self.span(),
-            format!("Expected {wanted} here, not {found}."),
+            format!("Di sini seharusnya {wanted}, bukan {found}."),
         ))
     }
 
@@ -201,11 +201,11 @@ impl Parser {
         if RESERVED.contains(&name.as_str()) {
             return Err(Diag::error(
                 span,
-                format!("\"{name}\" is a keyword, so it cannot be used as {what}."),
+                format!("\"{name}\" adalah kata kunci, jadi tidak bisa dipakai sebagai {what}."),
             ));
         }
         if name.len() > 64 {
-            return Err(Diag::error(span, "A code has at most 64 characters."));
+            return Err(Diag::error(span, "Kode maksimal 64 karakter."));
         }
         Ok(name)
     }
@@ -217,7 +217,7 @@ impl Parser {
                 self.advance();
                 Ok(text)
             }
-            _ => self.unexpected(&format!("{what} in quotes")),
+            _ => self.unexpected(&format!("{what} dalam tanda kutip")),
         }
     }
 
@@ -240,7 +240,7 @@ impl Parser {
     fn expect_end(&self) -> Parse<()> {
         match self.peek() {
             Token::Eof => Ok(()),
-            _ => self.unexpected("end of text"),
+            _ => self.unexpected("akhir teks"),
         }
     }
 
@@ -249,21 +249,21 @@ impl Parser {
     fn form(&mut self) -> Parse<Questionnaire> {
         self.word("kuesioner")?;
         let span = self.span();
-        let code = self.new_code("questionnaire code")?;
+        let code = self.new_code("kode kuesioner")?;
         self.word("versi")?;
         let version_span = self.span();
-        let version = self.integer("version number")?;
+        let version = self.integer("nomor versi")?;
         let version = u32::try_from(version)
             .ok()
             .filter(|v| (1..=100_000).contains(v))
-            .ok_or_else(|| Diag::error(version_span, "Version numbers start at 1."))?;
+            .ok_or_else(|| Diag::error(version_span, "Nomor versi mulai dari 1."))?;
         self.sym("{")?;
 
         if self.eat_word("bahasa") {
-            self.language = self.ident("language code")?;
+            self.language = self.ident("kode bahasa")?;
         }
         let title = if self.eat_word("judul") {
-            self.text("questionnaire title")?
+            self.text("judul kuesioner")?
         } else {
             Text::new()
         };
@@ -296,10 +296,10 @@ impl Parser {
             } else if self.is_word("bahasa") || self.is_word("judul") {
                 return Err(Diag::error(
                     self.span(),
-                    "Write bahasa and then judul at the start of the questionnaire, before other sections.",
+                    "Tulis bahasa lalu judul di awal kuesioner, sebelum bagian lain.",
                 ));
             } else {
-                return self.unexpected("\"variabel\", \"blok\", \"rule\", \"uji\", or \"}\"");
+                return self.unexpected("\"variabel\", \"blok\", \"rule\", \"uji\", atau \"}\"");
             }
         }
         Ok(form)
@@ -316,8 +316,8 @@ impl Parser {
             } else if self.eat_word("status") {
                 let span = self.span();
                 form.status.push(Status {
-                    code: self.new_code("status code")?,
-                    label: self.text("status label")?,
+                    code: self.new_code("kode status")?,
+                    label: self.text("label status")?,
                     span,
                 });
             } else if self.eat_word("roster") {
@@ -332,14 +332,14 @@ impl Parser {
 
     fn code_list(&mut self) -> Parse<CodeList> {
         let span = self.span();
-        let code = self.new_code("code list name")?;
+        let code = self.new_code("nama daftar kode")?;
         self.sym("{")?;
         let mut options = vec![];
         while !self.eat_sym("}") {
             let span = self.span();
             options.push(CodeOption {
-                code: self.integer("a whole number as code")?,
-                label: self.text("option label")?,
+                code: self.integer("kode berupa bilangan bulat")?,
+                label: self.text("label pilihan")?,
                 span,
             });
         }
@@ -352,10 +352,10 @@ impl Parser {
 
     fn roster(&mut self, form: &mut Questionnaire) -> Parse<()> {
         let span = self.span();
-        let code = self.new_code("roster code")?;
-        let label = self.text("roster label")?;
+        let code = self.new_code("kode roster")?;
+        let label = self.text("label roster")?;
         self.word("label")?;
-        let row_label = self.ident("the variable that names each row")?;
+        let row_label = self.ident("variabel untuk nama baris")?;
         let id = self.fixed_id()?.unwrap_or_else(|| format!("r_{code}"));
         self.sym("{")?;
         let concept = if self.eat_word("konsep") {
@@ -381,7 +381,7 @@ impl Parser {
     /// `id v_umur`: keeps the link with existing data when the code is renamed.
     fn fixed_id(&mut self) -> Parse<Option<String>> {
         if self.eat_word("id") {
-            Ok(Some(self.new_code("stable ID")?))
+            Ok(Some(self.new_code("ID tetap")?))
         } else {
             Ok(None)
         }
@@ -389,7 +389,7 @@ impl Parser {
 
     fn variable(&mut self, roster: Option<&str>) -> Parse<Variable> {
         let span = self.span();
-        let code = self.new_code("variable code")?;
+        let code = self.new_code("kode variabel")?;
         let data_type = self.data_type()?;
         let mut variable = Variable {
             id: format!("v_{code}"),
@@ -397,6 +397,10 @@ impl Parser {
             label: Text::new(),
             roster: roster.map(str::to_owned),
             data_type,
+            width: None,
+            decimals: None,
+            min: None,
+            max: None,
             unit: None,
             special_statuses: vec![],
             confidentiality: None,
@@ -406,7 +410,16 @@ impl Parser {
         };
         loop {
             if matches!(self.peek(), Token::Str(_)) && variable.label.is_empty() {
-                variable.label = self.text("variable label")?;
+                variable.label = self.text("label variabel")?;
+            } else if self.eat_limit("lebar") {
+                variable.width = Some(self.width_part()?);
+                if self.eat_sym(",") {
+                    variable.decimals = Some(self.width_part()?);
+                }
+            } else if self.eat_limit("min") {
+                variable.min = Some(self.signed_number()?);
+            } else if self.eat_limit("maks") {
+                variable.max = Some(self.signed_number()?);
             } else if self.eat_word("satuan") {
                 variable.unit = Some(self.string("unit")?);
             } else if self.eat_word("umum") {
@@ -417,7 +430,7 @@ impl Parser {
                 variable.confidentiality = Some(Confidentiality::Confidential);
             } else if self.eat_word("boleh") {
                 loop {
-                    let status = self.ident("special status")?;
+                    let status = self.ident("status khusus")?;
                     variable.special_statuses.push(status);
                     if !self.eat_sym(",") {
                         break;
@@ -435,9 +448,32 @@ impl Parser {
         }
     }
 
+    /// Not reserved words: a variable may be called `lebar`, so a number must follow.
+    fn eat_limit(&mut self, word: &str) -> bool {
+        matches!(self.peek_next(), Token::Num(_) | Token::Sym("-")) && self.eat_word(word)
+    }
+
+    fn width_part(&mut self) -> Parse<u32> {
+        let span = self.span();
+        let n = self.signed_number()?;
+        if n.fract() != 0.0 || !(0.0..=1e6).contains(&n) {
+            return Err(Diag::error(span, "Lebar harus berupa bilangan bulat."));
+        }
+        Ok(n as u32)
+    }
+
+    fn signed_number(&mut self) -> Parse<f64> {
+        let negative = self.eat_sym("-");
+        let Token::Num(n) = *self.peek() else {
+            return self.unexpected("sebuah angka");
+        };
+        self.advance();
+        Ok(if negative { -n } else { n })
+    }
+
     fn data_type(&mut self) -> Parse<DataType> {
         let span = self.span();
-        let name = self.ident("data type")?;
+        let name = self.ident("tipe data")?;
         Ok(match name.as_str() {
             "teks" => DataType::Text,
             "bulat" => DataType::Integer,
@@ -452,14 +488,14 @@ impl Parser {
                 DataType::Signature
             }
             "pilihan" if self.eat_word("ganda") => DataType::MultipleChoice {
-                code_list: self.ident("code list name")?,
+                code_list: self.ident("nama daftar kode")?,
             },
             "pilihan" => DataType::Choice {
-                code_list: self.ident("code list name")?,
+                code_list: self.ident("nama daftar kode")?,
             },
             "rujukan" => {
                 self.word("ke")?;
-                let to_roster = self.ident("roster code")?;
+                let to_roster = self.ident("kode roster")?;
                 let filter = if self.eat_word("di") {
                     self.word("mana")?;
                     Some(self.expr()?)
@@ -481,9 +517,9 @@ impl Parser {
                 return Err(Diag::error(
                     span,
                     format!(
-                        "Data type \"{name}\" is not recognised. Choose from: teks, bulat, desimal, \
-                 tanggal, pilihan, pilihan ganda, rujukan ke, lokasi, foto, audio, \
-                 tanda tangan, berkas."
+                        "Tipe data \"{name}\" tidak dikenal. Pilihannya: teks, bulat, desimal, \
+                         tanggal, pilihan, pilihan ganda, rujukan ke, lokasi, foto, audio, \
+                         tanda tangan, berkas."
                     ),
                 ));
             }
@@ -494,15 +530,23 @@ impl Parser {
 
     fn block(&mut self) -> Parse<Block> {
         let span = self.span();
-        let code = self.new_code("block code")?;
-        let title = self.text("block title")?;
+        let code = self.new_code("kode blok")?;
+        let title = self.text("judul blok")?;
         let (roster, block_mode) = if self.eat_word("daftar") {
-            (Some(self.ident("roster code")?), Some(BlockMode::ListRows))
+            (Some(self.ident("kode roster")?), Some(BlockMode::ListRows))
         } else if self.eat_word("untuk") {
             self.word("setiap")?;
-            (Some(self.ident("roster code")?), Some(BlockMode::EachRow))
+            (Some(self.ident("kode roster")?), Some(BlockMode::EachRow))
         } else {
             (None, None)
+        };
+        let fill_order = if roster.is_some() && self.eat_word("paralel") {
+            FillOrder::Parallel
+        } else {
+            if roster.is_some() {
+                self.eat_word("serial");
+            }
+            FillOrder::Serial
         };
         self.sym("{")?;
         let mut questions = vec![];
@@ -515,6 +559,7 @@ impl Parser {
             title,
             roster,
             block_mode,
+            fill_order,
             questions,
             span,
         })
@@ -522,8 +567,8 @@ impl Parser {
 
     fn question(&mut self) -> Parse<Question> {
         let span = self.span();
-        let variable = self.ident("a variable code or \"}\"")?;
-        let interview = self.text("question text")?;
+        let variable = self.ident("kode variabel atau \"}\"")?;
+        let interview = self.text("teks pertanyaan")?;
         let mut question = Question {
             variable,
             text: QuestionText {
@@ -540,7 +585,7 @@ impl Parser {
             } else if self.eat_word("jika") {
                 question.visible_if = Some(self.expr()?);
             } else if self.eat_word("mandiri") {
-                question.text.self_completion = Some(self.text("self-completion text")?);
+                question.text.self_completion = Some(self.text("teks mandiri")?);
             } else {
                 return Ok(question);
             }
@@ -551,7 +596,7 @@ impl Parser {
 
     fn rules(&mut self, form: &mut Questionnaire) -> Parse<()> {
         let roster = if self.eat_word("untuk") {
-            Some(self.ident("roster code")?)
+            Some(self.ident("kode roster")?)
         } else {
             None
         };
@@ -565,7 +610,7 @@ impl Parser {
 
     fn rule(&mut self, roster: Option<String>) -> Parse<Rule> {
         let span = self.span();
-        let code = self.new_code("rule number")?;
+        let code = self.new_code("nomor rule")?;
         let level = if self.eat_word("galat") {
             Level::Error
         } else if self.eat_word("peringatan") {
@@ -573,11 +618,11 @@ impl Parser {
         } else if self.eat_word("info") {
             Level::Info
         } else {
-            return self.unexpected("\"galat\", \"peringatan\", or \"info\"");
+            return self.unexpected("\"galat\", \"peringatan\", atau \"info\"");
         };
         let condition = self.expr()?;
         self.word("pada")?;
-        let anchor = self.ident("the variable the message belongs to")?;
+        let anchor = self.ident("variabel letak pesan")?;
         let when = if self.eat_word("di") {
             self.word("server")?;
             RuleTiming::Server
@@ -587,20 +632,20 @@ impl Parser {
             } else if self.eat_word("kirim") {
                 RuleTiming::Submit
             } else {
-                return self.unexpected("\"mengisi\" or \"kirim\"");
+                return self.unexpected("\"mengisi\" atau \"kirim\"");
             }
         } else {
-            return self.unexpected("\"saat mengisi\", \"saat kirim\", or \"di server\"");
+            return self.unexpected("\"saat mengisi\", \"saat kirim\", atau \"di server\"");
         };
         let ask_reason = self.eat_word("minta");
         if ask_reason {
             self.word("alasan")?;
         }
-        let message = self.text("rule message")?;
+        let message = self.text("pesan rule")?;
         // `nama` is also common as a code, so it only counts as a keyword when followed by text.
         let name = if self.is_word("nama") && matches!(self.peek_next(), Token::Str(_)) {
             self.advance();
-            Some(self.string("rule name")?)
+            Some(self.string("nama rule")?)
         } else {
             None
         };
@@ -622,7 +667,7 @@ impl Parser {
 
     fn test(&mut self) -> Parse<Scenario> {
         let span = self.span();
-        let name = self.string("scenario name")?;
+        let name = self.string("nama skenario")?;
         self.sym("{")?;
         let (mut fills, mut expect) = (vec![], vec![]);
         while !self.eat_sym("}") {
@@ -636,7 +681,7 @@ impl Parser {
                 self.sym("{")?;
                 let mut values = vec![];
                 while !self.eat_sym("}") {
-                    let variable = self.ident("a variable code or \"}\"")?;
+                    let variable = self.ident("kode variabel atau \"}\"")?;
                     values.push((variable, self.value()?));
                     if !self.eat_sym(",") {
                         self.sym("}")?;
@@ -647,7 +692,7 @@ impl Parser {
             } else if self.eat_word("harap") {
                 expect.push(self.expectation(span)?);
             } else {
-                return self.unexpected("\"isi\", \"harap\", or \"}\"");
+                return self.unexpected("\"isi\", \"harap\", atau \"}\"");
             }
         }
         Ok(Scenario {
@@ -660,20 +705,20 @@ impl Parser {
 
     /// `art[0]`
     fn row(&mut self) -> Parse<Row> {
-        let roster = self.ident("roster code")?;
+        let roster = self.ident("kode roster")?;
         self.sym("[")?;
         let span = self.span();
-        let index = usize::try_from(self.integer("row number")?)
+        let index = usize::try_from(self.integer("nomor baris")?)
             .ok()
             .filter(|n| *n < 1000)
-            .ok_or_else(|| Diag::error(span, "Row numbers go from 0 to 999."))?;
+            .ok_or_else(|| Diag::error(span, "Nomor baris antara 0 dan 999."))?;
         self.sym("]")?;
         Ok(Row { roster, index })
     }
 
     fn value(&mut self) -> Parse<ScenarioValue> {
         match self.peek() {
-            Token::Str(_) => Ok(ScenarioValue::Text(self.string("a value")?)),
+            Token::Str(_) => Ok(ScenarioValue::Text(self.string("sebuah nilai")?)),
             Token::Num(n) => {
                 let n = *n;
                 self.advance();
@@ -686,14 +731,14 @@ impl Parser {
                         self.advance();
                         Ok(ScenarioValue::Number(-n))
                     }
-                    _ => self.unexpected("a number"),
+                    _ => self.unexpected("sebuah angka"),
                 }
             }
             Token::Sym("[") => {
                 self.advance();
                 let mut codes = vec![];
                 while !self.eat_sym("]") {
-                    codes.push(self.integer("option code")?);
+                    codes.push(self.integer("kode pilihan")?);
                     if !self.eat_sym(",") {
                         self.sym("]")?;
                         break;
@@ -704,29 +749,29 @@ impl Parser {
             Token::Ident(_) if *self.peek_next() == Token::Sym("[") => {
                 Ok(ScenarioValue::Row(self.row()?))
             }
-            Token::Ident(_) => Ok(ScenarioValue::Status(self.ident("a value")?)),
-            _ => self.unexpected("a value"),
+            Token::Ident(_) => Ok(ScenarioValue::Status(self.ident("sebuah nilai")?)),
+            _ => self.unexpected("sebuah nilai"),
         }
     }
 
     fn expectation(&mut self, start: Span) -> Parse<Expectation> {
         let expected = if self.eat_word("tampil") {
             Expected::Question {
-                variable: self.ident("variable code")?,
+                variable: self.ident("kode variabel")?,
                 visible: true,
             }
         } else if self.eat_word("sembunyi") {
             Expected::Question {
-                variable: self.ident("variable code")?,
+                variable: self.ident("kode variabel")?,
                 visible: false,
             }
         } else if self.eat_word("tanpa") {
             Expected::Rule {
-                code: self.ident("rule number")?,
+                code: self.ident("nomor rule")?,
                 triggered: false,
             }
         } else {
-            let name = self.ident("a rule number or variable code")?;
+            let name = self.ident("nomor rule atau kode variabel")?;
             if self.eat_sym("=") {
                 let equals = if self.eat_word("belum_diketahui") {
                     None
@@ -774,7 +819,7 @@ impl Parser {
         if self.nodes > MAX_NODES {
             return Err(Diag::error(
                 span,
-                "The formula is too long. Split it into several computed variables.",
+                "Rumus terlalu panjang. Pecah menjadi beberapa variabel hitungan.",
             ));
         }
         Ok(())
@@ -816,7 +861,7 @@ impl Parser {
             if level == 4 && self.operator().is_some_and(|op| op.precedence() == 4) {
                 return Err(Diag::error(
                     self.span(),
-                    "Comparisons cannot be chained. Join them with \"dan\".",
+                    "Perbandingan tidak bisa dirangkai. Sambungkan dengan \"dan\".",
                 ));
             }
         }
@@ -828,7 +873,7 @@ impl Parser {
         if self.depth == MAX_DEPTH {
             return Err(Diag::error(
                 self.span(),
-                "The formula is nested too deeply. Split it into several computed variables.",
+                "Rumus terlalu bertumpuk. Pecah menjadi beberapa variabel hitungan.",
             ));
         }
         self.depth += 1;
@@ -869,7 +914,7 @@ impl Parser {
                 return Ok(inner);
             }
             Token::Ident(name) => name,
-            _ => return self.unexpected("a value or variable"),
+            _ => return self.unexpected("nilai atau variabel"),
         };
         if *self.peek_next() == Token::Sym("(") {
             self.advance();
@@ -880,11 +925,11 @@ impl Parser {
                     if self.in_count {
                         return Err(Diag::error(
                             start,
-                            "jumlah(...) cannot be used inside another jumlah(...). \
-                 Store it in a computed variable first.",
+                            "jumlah(...) tidak bisa dipakai di dalam jumlah(...) lain. \
+                             Simpan dulu di variabel hitungan.",
                         ));
                     }
-                    let roster = self.ident("roster code")?;
+                    let roster = self.ident("kode roster")?;
                     let cond = if self.eat_word("di") {
                         self.word("mana")?;
                         self.in_count = true;
@@ -896,7 +941,7 @@ impl Parser {
                     };
                     Kind::Count(roster, cond)
                 }
-                "tanggal" => Kind::Date(self.string("a date like \"2026-12-31\"")?),
+                "tanggal" => Kind::Date(self.string("tanggal seperti \"2026-12-31\"")?),
                 "panjang" => Kind::Call(Func::Length, Box::new(self.binary(1)?)),
                 "ganda" => Kind::Call(Func::Duplicate, Box::new(self.binary(1)?)),
                 "terisi" => Kind::Call(Func::Filled, Box::new(self.binary(1)?)),
@@ -904,8 +949,8 @@ impl Parser {
                     return Err(Diag::error(
                         start,
                         format!(
-                            "Function \"{name}\" is not recognised. Choose from: jumlah, panjang, \
-                 terisi, tanggal, ganda."
+                            "Fungsi \"{name}\" tidak dikenal. Pilihannya: jumlah, panjang, \
+                             terisi, tanggal, ganda."
                         ),
                     ));
                 }
@@ -914,11 +959,11 @@ impl Parser {
             return self.node(kind, start);
         }
         if RESERVED.contains(&name.as_str()) {
-            return self.unexpected("a value or variable");
+            return self.unexpected("nilai atau variabel");
         }
         self.advance();
         if self.eat_sym(".") {
-            let field = self.ident("the code of the referenced member's variable")?;
+            let field = self.ident("kode variabel anggota yang dirujuk")?;
             return self.node(Kind::Field(name, field), start);
         }
         self.node(Kind::Var(name), start)

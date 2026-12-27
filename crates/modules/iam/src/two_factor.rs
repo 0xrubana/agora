@@ -61,7 +61,7 @@ async fn use_code(cx: &Cx, user: Uuid, code: &str) -> Result<bool> {
     .fetch_one(&cx.db)
     .await?;
     let Some(sealed) = row.totp_secret else {
-        return conflict("Start two-factor enrolment first.");
+        return conflict("Mulai pendaftaran autentikasi dua faktor dulu.");
     };
     let secret = cx.vault.open(user.as_bytes(), &sealed)?;
     let now = OffsetDateTime::now_utc().unix_timestamp();
@@ -94,7 +94,7 @@ async fn require_code(cx: &Cx, user: Uuid, code: &str) -> Result<()> {
         .await
         .map_err(limited)?;
     if !use_code(cx, user, code).await? {
-        return invalid("The code is wrong or has expired. Try the latest code.");
+        return invalid("Kode salah atau sudah kedaluwarsa. Coba kode terbaru.");
     }
     clear_attempts(&cx.db, &attempts_key(user))
         .await
@@ -112,7 +112,7 @@ pub async fn begin_two_factor(cx: &Cx, user: &User) -> Result<Enrollment> {
     .execute(&cx.db)
     .await?;
     if done.rows_affected() == 0 {
-        return conflict("Two-factor authentication is already active.");
+        return conflict("Autentikasi dua faktor sudah aktif.");
     }
     let label: String = user
         .email
@@ -155,7 +155,7 @@ pub async fn enable_two_factor(
     .execute(&mut *tx)
     .await?;
     if done.rows_affected() == 0 {
-        return conflict("Two-factor authentication is already active.");
+        return conflict("Autentikasi dua faktor sudah aktif.");
     }
     sqlx::query!("DELETE FROM iam.recovery_code WHERE user_id = $1", user.id)
         .execute(&mut *tx)

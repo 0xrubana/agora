@@ -14,7 +14,7 @@ export const actions = {
 		const result = await locals.api
 			.POST('/v1/auth/login', { body: { email, password: text(form, 'password') } })
 			.catch(() => null);
-		if (!result) return fail(503, { email, error: 'The AGORA server cannot be reached. Try again shortly.' });
+		if (!result) return fail(503, { email, error: 'Server AGORA tidak bisa dihubungi. Coba lagi sebentar.' });
 		if (!result.data) return fail(result.response.status, { email, error: messageOf(result) });
 		saveSession(cookies, url, result.data);
 		redirect(303, '/');

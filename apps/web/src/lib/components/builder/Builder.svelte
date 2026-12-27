@@ -1,10 +1,10 @@
 <script lang="ts">
 	import ArrowDown from '@lucide/svelte/icons/arrow-down';
 	import ArrowUp from '@lucide/svelte/icons/arrow-up';
-	import { parseForm, validCode, writeForm, type FullModel } from '@agora/form-ui';
+	import { parseForm, writeForm, type FullModel } from '@agora/form-ui';
 	import Field from '#lib/components/Field.svelte';
-	import { addBlock, addQuestion, blockRules, dependents, KINDS, newCode, removeBlock, removeQuestion, takenCodes, tidyScenarios, type Kind } from '#lib/builder.ts';
-	import QuestionEditor from './QuestionEditor.svelte';
+	import { addBlock, blockRules, removeBlock, tidyScenarios } from '#lib/builder.ts';
+	import VariableTable, { type Draft } from './VariableTable.svelte';
 	import RuleEditor from './RuleEditor.svelte';
 
 	/** Builds the questionnaire block by block. The result is still the same questionnaire text. */
@@ -14,7 +14,6 @@
 	// svelte-ignore state_referenced_locally
 	const comments = source.split('\n').some((l) => l.trim().startsWith('#'));
 	let model = $state(parsed as FullModel);
-	let open = $state<string | null>(null);
 	let problem = $state('');
 	let changed = $state(false);
 
@@ -23,7 +22,6 @@
 	const block = $derived(model?.blocks[index]);
 	const list = $derived(model?.roster.find((r) => r.code === block?.roster));
 	const formulas = $derived(model?.variables.filter((v) => v.formula) ?? []);
-	const named = (kind: string) => KINDS.find((k) => k.id === kind)?.name ?? 'Menunjuk baris lain';
 
 	function edit(change: () => void) {
 		change();
@@ -33,61 +31,36 @@
 			onchange(writeForm($state.snapshot(model) as FullModel));
 			problem = '';
 		} catch (e) {
-			problem = `Not saved: ${e instanceof Error ? e.message : 'a formula has a syntax error.'}`;
+			problem = `Belum tersimpan: ${e instanceof Error ? e.message : 'rumus salah tulis.'}`;
 		}
 	}
 	function move<T>(items: T[], from: number, by: number) {
 		const [item] = items.splice(from, 1);
 		if (item !== undefined) items.splice(from + by, 0, item);
 	}
-	function warning(code: string) {
-		const { rules, questions } = dependents(model, code);
-		return [
-			'Hapus pertanyaan ini?',
-			rules.length && `Rule ${rules.map((r) => r.code).join(', ')} memakainya dan ikut dihapus.`,
-			questions.length && `${questions.length} pertanyaan lain yang bergantung padanya akan selalu ditanyakan.`
-		]
-			.filter(Boolean)
-			.join('\n\n');
-	}
-
-	let adding = $state<'tanya' | 'blok' | null>(null);
-	const newBlock = $derived(adding === 'blok' || !block);
+	let adding = $state(false);
+	const newBlock = $derived(adding || !block);
 	let text = $state('');
-	/** Empty while the code still follows the question text. */
-	let typed = $state('');
-	let kind = $state<Kind>('teks');
-	let required = $state(true);
 	let shape = $state<'sekali' | 'daftar' | 'tiap'>('sekali');
 	let roster = $state('');
-	const code = $derived(typed || (text.trim() ? newCode(text, takenCodes(model)) : ''));
-	const codeProblem = $derived(!code ? '' : !validCode(code) ? 'Pakai huruf, angka, dan garis bawah, tanpa spasi.' : takenCodes(model).includes(code) ? 'This code is already in use.' : '');
+	let order = $state('serial');
+	/** Rows not saved yet, per block, so that opening another block does not lose them. */
+	let drafts = $state<Record<string, Draft[] | undefined>>({});
 
-	function begin(what: typeof adding) {
-		adding = what;
-		text = typed = roster = '';
-		kind = 'teks';
-		required = true;
+	function begin() {
+		adding = true;
+		text = roster = '';
 		shape = 'sekali';
+		order = 'serial';
 	}
 	function select(next: number) {
 		at = next;
-		open = null;
-		adding = null;
+		adding = false;
 	}
 	function saveBlock(e: SubmitEvent) {
 		e.preventDefault();
-		edit(() => addBlock(model, text.trim(), shape, shape === 'tiap' ? roster || (model.roster[0]?.code ?? '') : roster.trim()));
+		edit(() => addBlock(model, text.trim(), shape, shape === 'tiap' ? roster || (model.roster[0]?.code ?? '') : roster.trim(), order === 'paralel'));
 		select(model.blocks.length - 1);
-		begin('tanya');
-	}
-	function saveQuestion(e: SubmitEvent) {
-		e.preventDefault();
-		if (codeProblem || !code) return;
-		const added = code;
-		edit(() => addQuestion(model, model.blocks[index]!, text.trim(), kind, added, required));
-		open = model.variables.find((v) => v.code === added)?.id ?? null;
-		adding = null;
 	}
 </script>
 
@@ -102,7 +75,7 @@
 						<span class="truncate">{i + 1}. {b.title[lang]}</span><span class="badge">{b.questions.length}</span>
 					</button>
 				{/each}
-				<button type="button" class={['btn shrink-0 border-dashed', newBlock && 'btn-on']} onclick={() => begin('blok')}>Tambah blok</button>
+				<button type="button" class={['btn shrink-0 border-dashed', newBlock && 'btn-on']} onclick={() => begin()}>Tambah blok</button>
 			</nav>
 		{/if}
 
@@ -114,7 +87,7 @@
 				<form class="card grid gap-5" onsubmit={saveBlock}>
 					<div>
 						<h2>{model.blocks.length ? `Blok ${model.blocks.length + 1}` : 'Buat blok pertama'}</h2>
-						<p class="mt-1 text-muted">Blok mengelompokkan pertanyaan yang sejenis. Setelah blok dibuat, isi pertanyaan dan rule validasinya, lalu lanjut ke blok berikutnya.</p>
+						<p class="mt-1 text-muted">Blok mengelompokkan pertanyaan yang sejenis. Setelah blok dibuat, isi variabel dan rule validasinya, lalu lanjut ke blok berikutnya.</p>
 					</div>
 					<Field label="Judul blok" required bind:value={text} placeholder="Pengenalan tempat" />
 					<fieldset>
@@ -127,7 +100,8 @@
 					{:else if shape === 'tiap'}
 						<label class="grid gap-1.5"><span class="label">Daftar</span><select class="input" bind:value={roster}>{#each model.roster as r (r.code)}<option value={r.code}>{r.label[lang]}</option>{/each}</select></label>
 					{/if}
-					<div class="flex gap-2"><button class="btn btn-on">Buat blok</button>{#if model.blocks.length}<button type="button" class="btn" onclick={() => (adding = null)}>Batal</button>{/if}</div>
+					{#if shape !== 'sekali'}{@render orders(order, (next) => (order = next))}{/if}
+					<div class="flex gap-2"><button class="btn btn-on">Buat blok</button>{#if model.blocks.length}<button type="button" class="btn" onclick={() => (adding = false)}>Batal</button>{/if}</div>
 				</form>
 			{:else if block}
 				<div class="mb-1 flex items-center gap-1">
@@ -146,52 +120,26 @@
 						}}>Hapus</button
 					>
 				</div>
-				{#if list}<p class="hint px-2">{block.block_mode === 'daftar_baris' ? `Daftar ${(list.label[lang] ?? '').toLowerCase()}, barisnya ditambah pengisi` : `Ditanyakan untuk setiap ${(list.label[lang] ?? '').toLowerCase()}`}</p>{/if}
+				{#if list}<p class="hint px-2">{block.block_mode === 'daftar_baris' ? `Daftar ${(list.label[lang] ?? '').toLowerCase()}, barisnya ditambah pengisi` : `Ditanyakan untuk setiap ${(list.label[lang] ?? '').toLowerCase()}`}</p>
+					<div class="mt-3 px-2">{@render orders(block.fill_order ?? 'serial', (next) => edit(() => (block.fill_order = next === 'paralel' ? next : undefined)))}</div>
+				{/if}
 
 				<section class="mt-5" aria-labelledby="judul-pertanyaan">
-					<h2 id="judul-pertanyaan" class="mb-2 text-base">Pertanyaan</h2>
-					<ol class="grid gap-2">
-						{#each block.questions as q, i (q.variable)}
-							{const v = $derived(model.variables.find((x) => x.code === q.variable))}
-							{#if v}
-								<li class={['rounded-xl border bg-white', open === v.id ? 'border-teal' : 'border-line']}>
-									<div class="flex items-center gap-1 pr-2">
-										<button type="button" class="min-w-0 flex-1 px-4 py-3 text-left" aria-expanded={open === v.id} onclick={() => (open = open === v.id ? null : v.id)}>
-											<span class="font-semibold">{i + 1}. {q.text.interview[lang]}</span><br />
-											<span class="hint"><code>{v.code}</code>, {named(v.data_type).toLowerCase()}{q.required ? ', wajib' : ''}{q.visible_if ? `, bila ${q.visible_if}` : ''}</span>
-										</button>
-										{@render mover('pertanyaan', i, block.questions.length, (by) => edit(() => move(block.questions, i, by)))}
-									</div>
-									{#if open === v.id}
-										<QuestionEditor {model} question={q} variable={v} variables={model.variables.filter((x) => x.code !== v.code && (!x.roster || x.roster === block.roster))} {edit} />
-										<div class="px-4 pb-4"><button type="button" class="btn btn-danger" disabled={list?.row_label === v.code} onclick={() => confirm(warning(v.code)) && edit(() => removeQuestion(model, block, i))}>Hapus pertanyaan</button></div>
-									{/if}
-								</li>
-							{/if}
-						{/each}
-					</ol>
-					{#if adding === 'tanya'}
-						<form class="mt-2 grid gap-4 rounded-xl border border-teal bg-white p-4" onsubmit={saveQuestion}>
-							<Field label="Pertanyaan" required bind:value={text} placeholder="Provinsi" />
-							<Field label="Variabel" required value={code} spellcheck="false" autocomplete="off" oninput={(e) => (typed = e.currentTarget.value.trim())} hint={codeProblem || 'Menjadi nama kolom data. Terisi sendiri dari pertanyaan, dan boleh diubah.'} aria-invalid={!!codeProblem} />
-							<fieldset><legend class="label mb-2">Tipe data</legend><div class="flex flex-wrap gap-2">{#each KINDS as k (k.id)}<button type="button" class={['btn min-h-9 px-3', kind === k.id && 'btn-on']} aria-pressed={kind === k.id} onclick={() => (kind = k.id)}>{k.name}</button>{/each}</div></fieldset>
-							<label class="choice"><input type="checkbox" bind:checked={required} />Wajib dijawab</label>
-							<div class="flex gap-2"><button class="btn btn-on">Simpan pertanyaan</button><button type="button" class="btn" onclick={() => (adding = null)}>Batal</button></div>
-						</form>
-					{:else}<button type="button" class="btn mt-2 w-full border-dashed" onclick={() => begin('tanya')}>Tambah pertanyaan</button>{/if}
+					<h2 id="judul-pertanyaan" class="mb-2 text-base">Variabel dan pertanyaan</h2>
+					{#key block.id}<VariableTable {model} {block} {edit} bind:drafts={drafts[block.id]} />{/key}
 				</section>
 
 				<section class="mt-8" aria-labelledby="judul-rule">
 					<h2 id="judul-rule" class="text-base">Rule validasi</h2>
 					{#if block.questions.length}
 						{#key block.id}<RuleEditor {model} {block} rules={blockRules(model, index)} {edit} />{/key}
-					{:else}<p class="hint mt-1">Buat pertanyaan dulu, lalu tentukan jawaban seperti apa yang salah.</p>{/if}
+					{:else}<p class="hint mt-1">Buat variabel dulu, lalu tentukan jawaban seperti apa yang salah.</p>{/if}
 				</section>
 
-				{#if block.questions.length && adding !== 'tanya'}
+				{#if block.questions.length}
 					<div class="mt-8 flex justify-end border-t border-line pt-4">
 						{#if index < model.blocks.length - 1}<button type="button" class="btn btn-on" onclick={() => select(index + 1)}>Lanjut ke blok {index + 2}</button>
-						{:else}<button type="button" class="btn btn-on" onclick={() => begin('blok')}>Lanjut, buat blok berikutnya</button>{/if}
+						{:else}<button type="button" class="btn btn-on" onclick={() => begin()}>Lanjut, buat blok berikutnya</button>{/if}
 					</div>
 				{/if}
 			{/if}
@@ -209,6 +157,13 @@
 	</div>
 {/if}
 
+{#snippet orders(value: string, set: (next: string) => void)}
+	<fieldset>
+		<legend class="label">Urutan pengisian</legend>
+		<label class="choice"><input type="radio" name="fill-order" value="serial" checked={value === 'serial'} onchange={() => set('serial')} /><span>Serial: semua pertanyaan untuk satu orang atau baris, lalu lanjut ke berikutnya</span></label>
+		<label class="choice"><input type="radio" name="fill-order" value="paralel" checked={value === 'paralel'} onchange={() => set('paralel')} /><span>Paralel: satu pertanyaan untuk semua orang atau baris, lalu lanjut ke pertanyaan berikutnya</span></label>
+	</fieldset>
+{/snippet}
 {#snippet mover(what: string, position: number, count: number, go: (by: number) => void)}
 	<button type="button" class="grid size-9 shrink-0 place-items-center rounded-lg hover:bg-teal-soft disabled:opacity-30" aria-label={`Naikkan ${what}`} disabled={position === 0} onclick={() => go(-1)}><ArrowUp size={16} /></button>
 	<button type="button" class="grid size-9 shrink-0 place-items-center rounded-lg hover:bg-teal-soft disabled:opacity-30" aria-label={`Turunkan ${what}`} disabled={position === count - 1} onclick={() => go(1)}><ArrowDown size={16} /></button>

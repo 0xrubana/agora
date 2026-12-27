@@ -64,8 +64,8 @@
 				error = '';
 				return async ({ result, update }) => {
 					busy = false;
-					if (result.type === 'failure') error = String(result.data?.error ?? 'The request cannot be processed.');
-					else if (result.type === 'error') error = 'The server cannot be reached. Try again.';
+					if (result.type === 'failure') error = String(result.data?.error ?? 'Permintaan tidak bisa diproses.');
+					else if (result.type === 'error') error = 'Server tidak bisa dihubungi. Coba lagi.';
 					else {
 						dialog?.close();
 						await update();

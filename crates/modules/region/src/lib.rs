@@ -115,7 +115,7 @@ pub async fn list(cx: &Cx, org: Uuid, parent: &str, search: &str) -> Result<Regi
     .fetch_all(&cx.db)
     .await?;
     if !parent.is_empty() && path.last().is_none_or(|r| r.code != parent) {
-        return Err(Error::NotFound("The region"));
+        return Err(Error::NotFound("Wilayah"));
     }
     Ok(RegionList { path, items })
 }
@@ -174,19 +174,19 @@ pub async fn import(cx: &Cx, org: Uuid, body: ImportRegions) -> Result<ImportRes
         let level = row.get("tingkat").to_lowercase().replace(' ', "_");
         let valid = |c: char| c.is_ascii_alphanumeric() || c == '.' || c == '-';
         if code.is_empty() || code.len() > 32 || !code.chars().all(valid) {
-            errors.push(row.number, "the region code is not valid");
+            errors.push(row.number, "kode wilayah tidak sah");
             continue;
         }
         if !seen.insert(code.clone()) {
-            errors.push(row.number, format!("code {code} appears twice"));
+            errors.push(row.number, format!("kode {code} muncul dua kali"));
         }
         if row.get("nama").is_empty() {
-            errors.push(row.number, "the name is empty");
+            errors.push(row.number, "nama kosong");
         }
         let Some(position) = LEVELS.iter().position(|l| *l == level) else {
             errors.push(
                 row.number,
-                format!("tingkat must be one of {}", LEVELS.join(", ")),
+                format!("tingkat harus salah satu dari {}", LEVELS.join(", ")),
             );
             continue;
         };
@@ -195,7 +195,7 @@ pub async fn import(cx: &Cx, org: Uuid, body: ImportRegions) -> Result<ImportRes
             _ if size.is_empty() => None,
             Ok(n) if n >= 0 => Some(n),
             _ => {
-                errors.push(row.number, "ukuran must be a whole number");
+                errors.push(row.number, "ukuran harus bilangan bulat");
                 None
             }
         };
@@ -219,14 +219,14 @@ pub async fn import(cx: &Cx, org: Uuid, body: ImportRegions) -> Result<ImportRes
             Some((code, level)) if level >= levels[&row.code] => {
                 errors.push(
                     source.number,
-                    format!("its level must be below its parent, {code}"),
+                    format!("tingkatnya harus di bawah induknya, {code}"),
                 );
             }
             Some((code, _)) => row.parent = Some(code),
             None if row.level != "provinsi" => {
                 errors.push(
                     source.number,
-                    format!("the parent of code {} does not exist", row.code),
+                    format!("induk untuk kode {} belum ada", row.code),
                 );
             }
             None => {}
@@ -268,7 +268,7 @@ pub async fn import(cx: &Cx, org: Uuid, body: ImportRegions) -> Result<ImportRes
                 }
                 if *from > body.valid_from {
                     return invalid(format!(
-                        "Region {} already has a version valid from {from}. Use a later date.",
+                        "Wilayah {} sudah punya versi yang berlaku mulai {from}. Pakai tanggal sesudahnya.",
                         row.code
                     ));
                 }
@@ -339,7 +339,7 @@ pub async fn close(cx: &Cx, org: Uuid, code: &str, until: Date) -> Result<()> {
     .fetch_one(&cx.db)
     .await?;
     if children > 0 {
-        return invalid("This region still has regions below it.");
+        return invalid("Wilayah ini masih punya wilayah di bawahnya.");
     }
     let done = sqlx::query!(
         "UPDATE region.region SET valid_to = $3
@@ -351,18 +351,18 @@ pub async fn close(cx: &Cx, org: Uuid, code: &str, until: Date) -> Result<()> {
     .execute(&cx.db)
     .await?;
     if done.rows_affected() == 0 {
-        return invalid("The end date must be after the start date.");
+        return invalid("Tanggal berakhir harus setelah tanggal mulai berlaku.");
     }
     Ok(())
 }
 
 /// GeoJSON with `properties.kode`.
 pub async fn import_areas(cx: &Cx, org: Uuid, geojson: &str) -> Result<AreaResult> {
-    let bad = || Error::Invalid("The file must be a GeoJSON FeatureCollection.".to_owned());
+    let bad = || Error::Invalid("Berkas harus berupa GeoJSON FeatureCollection.".to_owned());
     let value: Value = serde_json::from_str(geojson).map_err(|_| bad())?;
     let features = value["features"].as_array().ok_or_else(bad)?;
     if features.len() > 20_000 {
-        return invalid("At most 20,000 polygons per upload.");
+        return invalid("Maksimal 20.000 poligon per unggahan.");
     }
     let mut unknown = vec![];
     let mut matched = 0;
@@ -372,7 +372,10 @@ pub async fn import_areas(cx: &Cx, org: Uuid, geojson: &str) -> Result<AreaResul
             Value::String(code) => code.clone(),
             Value::Number(code) => code.to_string(),
             _ => {
-                return invalid(format!("Polygon {} has no properties.kode.", index + 1));
+                return invalid(format!(
+                    "Poligon ke-{} belum punya properties.kode.",
+                    index + 1
+                ));
             }
         };
         let updated = sqlx::query!(
@@ -386,7 +389,7 @@ pub async fn import_areas(cx: &Cx, org: Uuid, geojson: &str) -> Result<AreaResul
         .execute(&mut *tx)
         .await
         .map_err(|e| match e.as_database_error() {
-            Some(_) => Error::Invalid(format!("The polygon for code {code} cannot be read.")),
+            Some(_) => Error::Invalid(format!("Poligon untuk kode {code} tidak bisa dibaca.")),
             None => e.into(),
         })?;
         if updated.rows_affected() == 0 {

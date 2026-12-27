@@ -41,7 +41,7 @@ pub async fn list_scopes(cx: &Cx, org_id: Uuid, user_id: Uuid) -> Result<Vec<Sco
 
 pub async fn set_scopes(cx: &Cx, org_id: Uuid, user_id: Uuid, scopes: Vec<Scope>) -> Result<()> {
     if scopes.len() > 500 {
-        return invalid("At most 500 scopes per user.");
+        return invalid("Maksimal 500 cakupan per pengguna.");
     }
     let mut tx = cx.db.begin().await?;
     sqlx::query_scalar!(
@@ -51,7 +51,7 @@ pub async fn set_scopes(cx: &Cx, org_id: Uuid, user_id: Uuid, scopes: Vec<Scope>
     )
     .fetch_optional(&mut *tx)
     .await?
-    .ok_or(Error::NotFound("The user"))?;
+    .ok_or(Error::NotFound("Pengguna"))?;
     sqlx::query!("DELETE FROM iam.scope WHERE user_id = $1", user_id)
         .execute(&mut *tx)
         .await?;

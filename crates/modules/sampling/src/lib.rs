@@ -128,7 +128,7 @@ fn draw_groups(items: &[Item], request: &DrawRequest, seed: u64) -> Result<Vec<P
         .keys()
         .find(|k| !groups.contains_key(*k))
     {
-        return invalid(format!("Stratum {unknown} does not exist in the frame."));
+        return invalid(format!("Strata {unknown} tidak ada di kerangka."));
     }
     let mut picked = vec![];
     for (key, members) in groups {
@@ -161,14 +161,14 @@ fn draw_groups(items: &[Item], request: &DrawRequest, seed: u64) -> Result<Vec<P
 
 pub async fn draw(cx: &Cx, actor: Actor, campaign: Uuid, mut request: DrawRequest) -> Result<Draw> {
     let info = agora_campaign::get(cx, actor.org_id, campaign).await?;
-    request.name = line(&request.name, "Draw name", 120)?;
+    request.name = line(&request.name, "Nama penarikan", 120)?;
     if request.n == 0 || request.n > 1_000_000 {
-        return invalid("The sample size must be greater than zero.");
+        return invalid("Jumlah sampel harus lebih dari nol.");
     }
     let items: Vec<Item> = match request.target {
         SampleTarget::Block => {
             if request.method == Method::TwoStage {
-                return invalid("The two-stage method draws units, not blocks.");
+                return invalid("Metode dua tahap menarik unit, bukan blok.");
             }
             request.frame_id = None;
             request.parent_id = None;
@@ -176,7 +176,7 @@ pub async fn draw(cx: &Cx, actor: Actor, campaign: Uuid, mut request: DrawReques
             let missing = blocks.iter().filter(|b| b.size.is_none()).count();
             if request.method == Method::PpsSystematic && missing > 0 {
                 return conflict(format!(
-                    "{missing} census blocks have no size yet. Upload the regions again with the ukuran column."
+                    "{missing} blok sensus belum punya ukuran. Unggah ulang wilayah dengan kolom ukuran."
                 ));
             }
             let item = |b: agora_region::Block| Item {
@@ -191,14 +191,14 @@ pub async fn draw(cx: &Cx, actor: Actor, campaign: Uuid, mut request: DrawReques
         }
         SampleTarget::Unit => {
             let Some(frame) = request.frame_id else {
-                return invalid("Choose a frozen frame.");
+                return invalid("Pilih kerangka yang sudah dibekukan.");
             };
             let units = agora_listing::frame_units(cx, campaign, frame).await?;
             let blocks: Option<HashMap<String, f64>> = match (request.method, request.parent_id) {
                 (Method::TwoStage, Some(parent)) => {
                     let parent = get(cx, campaign, parent).await?;
                     if parent.target != SampleTarget::Block {
-                        return invalid("The first stage must be a block draw.");
+                        return invalid("Tahap pertama harus berupa penarikan blok.");
                     }
                     let picks = units_of(cx, campaign, parent.id).await?;
                     let selected = picks
@@ -207,7 +207,7 @@ pub async fn draw(cx: &Cx, actor: Actor, campaign: Uuid, mut request: DrawReques
                     Some(selected.map(|u| (u.code, u.probability)).collect())
                 }
                 (Method::TwoStage, None) => {
-                    return invalid("Choose a block draw as the first stage.");
+                    return invalid("Pilih penarikan blok sebagai tahap pertama.");
                 }
                 _ => {
                     request.parent_id = None;
@@ -232,7 +232,7 @@ pub async fn draw(cx: &Cx, actor: Actor, campaign: Uuid, mut request: DrawReques
         }
     };
     if items.is_empty() {
-        return conflict("Nothing can be drawn: the frame is empty for this selection.");
+        return conflict("Tidak ada yang bisa ditarik: kerangkanya kosong untuk pilihan ini.");
     }
     let seed: u64 = match request
         .seed
@@ -242,7 +242,7 @@ pub async fn draw(cx: &Cx, actor: Actor, campaign: Uuid, mut request: DrawReques
     {
         Some(text) => text
             .parse()
-            .map_err(|_| Error::Invalid("The seed must be a positive whole number.".into()))?,
+            .map_err(|_| Error::Invalid("Benih harus bilangan bulat positif.".into()))?,
         None => {
             let mut bytes = [0u8; 8];
             getrandom::fill(&mut bytes).map_err(internal)?;
@@ -252,7 +252,7 @@ pub async fn draw(cx: &Cx, actor: Actor, campaign: Uuid, mut request: DrawReques
     request.seed = Some(seed.to_string());
     let picked = draw_groups(&items, &request, seed)?;
     if picked.is_empty() {
-        return conflict("Nothing was selected. Check the unit sizes in the frame.");
+        return conflict("Tidak ada yang terpilih. Periksa ukuran unit di kerangka.");
     }
 
     let id = Uuid::now_v7();
@@ -321,7 +321,7 @@ pub async fn list(cx: &Cx, campaign: Uuid) -> Result<Vec<Draw>> {
 pub async fn get(cx: &Cx, campaign: Uuid, id: Uuid) -> Result<Draw> {
     let mut found = list(cx, campaign).await?;
     found.retain(|d| d.id == id);
-    found.pop().ok_or(Error::NotFound("The sample draw"))
+    found.pop().ok_or(Error::NotFound("Penarikan sampel"))
 }
 
 pub async fn units_of(cx: &Cx, campaign: Uuid, draw: Uuid) -> Result<Vec<SampleUnit>> {
@@ -341,10 +341,10 @@ pub async fn units_of(cx: &Cx, campaign: Uuid, draw: Uuid) -> Result<Vec<SampleU
 /// Uses the result of a unit draw for one enumeration stage.
 pub async fn use_for_stage(cx: &Cx, stage: &StageInfo, draw: Uuid) -> Result<()> {
     if stage.kind != StageKind::Enumeration {
-        return invalid("Samples are only used in enumeration stages.");
+        return invalid("Sampel hanya dipakai di tahap pendataan.");
     }
     if get(cx, stage.campaign_id, draw).await?.target != SampleTarget::Unit {
-        return invalid("Choose a unit draw, not a block draw.");
+        return invalid("Pilih penarikan unit, bukan blok.");
     }
     sqlx::query!(
         "INSERT INTO sample.stage_draw (stage_id, draw_id) VALUES ($1, $2)
@@ -427,7 +427,7 @@ pub async fn request_replacement(
     unit: Uuid,
     reason: &str,
 ) -> Result<()> {
-    let reason = line(reason, "Reason", 500)?;
+    let reason = line(reason, "Alasan", 500)?;
     let position = sqlx::query_scalar!(
         "SELECT position FROM sample.sample_unit WHERE draw_id = $1 AND unit_id = $2 AND status = 'terpilih'",
         draw,
@@ -435,7 +435,7 @@ pub async fn request_replacement(
     )
     .fetch_optional(&cx.db)
     .await?
-    .ok_or(Error::NotFound("The sample unit"))?;
+    .ok_or(Error::NotFound("Unit sampel"))?;
     sqlx::query!(
         "INSERT INTO sample.replacement (id, draw_id, position, reason, requested_by)
          VALUES ($1, $2, $3, $4, $5)",
@@ -448,7 +448,7 @@ pub async fn request_replacement(
     .execute(&cx.db)
     .await
     .map_err(agora_iam::common::unique(
-        "A replacement for this unit has already been requested.",
+        "Penggantian unit ini sudah diajukan.",
     ))?;
     Ok(())
 }
@@ -484,9 +484,9 @@ pub async fn decide_replacement(cx: &Cx, actor: Actor, id: Uuid, approve: bool) 
     )
     .fetch_optional(&mut *tx)
     .await?
-    .ok_or(Error::NotFound("The replacement request"))?;
+    .ok_or(Error::NotFound("Permintaan penggantian"))?;
     if row.requested_by == actor.user_id {
-        return conflict("A replacement must be approved by someone other than the requester.");
+        return conflict("Penggantian harus disetujui orang lain, bukan pengajunya.");
     }
     let mut new_position = None;
     if approve {
@@ -503,7 +503,7 @@ pub async fn decide_replacement(cx: &Cx, actor: Actor, id: Uuid, approve: bool) 
         .fetch_optional(&mut *tx)
         .await?;
         let Some(reserve) = found else {
-            return conflict("There are no reserves left for this unit.");
+            return conflict("Cadangan untuk unit ini sudah habis.");
         };
         sqlx::query!(
             "UPDATE sample.sample_unit SET status = 'diganti' WHERE draw_id = $1 AND position = $2",

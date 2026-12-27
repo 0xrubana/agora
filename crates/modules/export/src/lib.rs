@@ -80,7 +80,7 @@ pub async fn request(
     let purpose = paragraph(&request.purpose, "Purpose", 1000)?;
     if request.level != Level::Public && purpose.is_empty() {
         return Err(Error::Invalid(
-            "State the purpose for restricted or confidential data.".into(),
+            "Tulis keperluan untuk data terbatas atau rahasia.".into(),
         ));
     }
     let (form, version) = stage.form()?;
@@ -94,7 +94,7 @@ pub async fn request(
             .any(|v| v.code == *code && v.roster.is_none());
         if !found {
             return Err(Error::Invalid(format!(
-                "Variable {code} does not exist outside the member rosters."
+                "Variabel {code} tidak ada di luar daftar anggota."
             )));
         }
     }
@@ -147,7 +147,7 @@ pub async fn decide(cx: &Cx, actor: Actor, campaign: Uuid, id: Uuid, approve: bo
     .execute(&cx.db)
     .await?;
     if done.rows_affected() == 0 {
-        return conflict("This request has already been decided, or you submitted it yourself.");
+        return conflict("Permintaan ini sudah diputuskan, atau Anda sendiri yang mengajukannya.");
     }
     Ok(())
 }
@@ -156,7 +156,7 @@ pub async fn decide(cx: &Cx, actor: Actor, campaign: Uuid, id: Uuid, approve: bo
 pub async fn download(cx: &Cx, campaign: Uuid, id: Uuid) -> Result<(Job, Vec<u8>)> {
     let mut all = jobs(cx, campaign).await?;
     all.retain(|j| j.id == id && j.ready);
-    let job = all.pop().ok_or(Error::NotFound("The export file"))?;
+    let job = all.pop().ok_or(Error::NotFound("Berkas ekspor"))?;
     let sealed = sqlx::query_scalar!(
         r#"SELECT content AS "c!" FROM export.job WHERE id = $1"#,
         id
@@ -210,7 +210,7 @@ pub async fn work(cx: &Cx) -> Result<bool> {
             let shown = match &e {
                 Error::Database(_) | Error::Internal(_) => {
                     eprintln!("agora-export: {e}");
-                    "Something went wrong on the server.".to_owned()
+                    "Terjadi kesalahan di server.".to_owned()
                 }
                 other => other.to_string(),
             };

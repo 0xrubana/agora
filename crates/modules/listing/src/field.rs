@@ -96,7 +96,7 @@ async fn open_block(conn: &mut PgConnection, stage: &StageInfo, region: &str) ->
     .fetch_one(conn)
     .await?;
     if BlockStatus::from(status) != BlockStatus::InProgress {
-        return conflict("The listing of this block has been submitted, so it cannot be changed.");
+        return conflict("Listing blok ini sudah diajukan, jadi tidak bisa diubah.");
     }
     Ok(())
 }
@@ -113,10 +113,10 @@ async fn outside(cx: &Cx, org: Uuid, region: &str, identity: &Identity) -> Resul
 pub async fn add_unit(cx: &Cx, actor: Actor, stage: &StageInfo, new: NewUnit) -> Result<SavedUnit> {
     let identity = new.identity.check()?;
     if identity.name.is_empty() && new.kind != UnitKind::Building {
-        return invalid("A name is required.");
+        return invalid("Nama wajib diisi.");
     }
     if identity.address.is_empty() && new.parent_id.is_none() {
-        return invalid("An address is required.");
+        return invalid("Alamat wajib diisi.");
     }
     let stratum = agora_region::blocks(cx, actor.org_id, std::slice::from_ref(&new.region_code))
         .await?
@@ -145,7 +145,7 @@ pub async fn add_unit(cx: &Cx, actor: Actor, stage: &StageInfo, new: NewUnit) ->
             .fetch_one(&mut *tx)
             .await?;
             if !ok {
-                return invalid("The building is not in this block.");
+                return invalid("Bangunannya tidak ada di blok ini.");
             }
         }
         // The block lock above keeps the sequence numbers from clashing.
@@ -157,7 +157,7 @@ pub async fn add_unit(cx: &Cx, actor: Actor, stage: &StageInfo, new: NewUnit) ->
         .fetch_one(&mut *tx)
         .await?;
         if count >= MAX_BLOCK_UNITS as i64 {
-            return conflict("This block has become too large. Check its region boundary again.");
+            return conflict("Blok ini sudah terlalu besar. Periksa kembali batas wilayahnya.");
         }
         let prefix = if new.kind == UnitKind::Building {
             "B"
@@ -183,7 +183,7 @@ pub async fn add_unit(cx: &Cx, actor: Actor, stage: &StageInfo, new: NewUnit) ->
         )
         .execute(&mut *tx)
         .await
-        .map_err(unique("This unit was already listed."))?;
+        .map_err(unique("Unit ini sudah pernah didaftar."))?;
     }
     tx.commit().await?;
     Ok(SavedUnit {
@@ -233,7 +233,7 @@ pub async fn edit_unit(
 ) -> Result<SavedUnit> {
     let identity = edit.identity.check()?;
     if edit.size < 0 {
-        return invalid("The size cannot be negative.");
+        return invalid("Ukuran tidak boleh negatif.");
     }
     let unit = crate::get_unit(cx, id).await?;
     let mut tx = cx.db.begin().await?;
@@ -245,9 +245,9 @@ pub async fn edit_unit(
     )
     .fetch_optional(&mut *tx)
     .await?
-    .ok_or(Error::NotFound("The unit"))?;
+    .ok_or(Error::NotFound("Unit"))?;
     if revision != edit.revision {
-        return conflict("This unit was changed elsewhere. Reload the page.");
+        return conflict("Unit ini sudah diubah di tempat lain. Muat ulang halaman.");
     }
     revise(cx, &mut tx, actor, &unit, edit.size, &identity, edit.active).await?;
     tx.commit().await?;
@@ -304,7 +304,7 @@ pub async fn block_detail(cx: &Cx, stage: &StageInfo, region: &str) -> Result<Bl
     let mut duplicates = find_duplicates(&units);
     duplicates.retain(|d| !settled.contains(&(d.unit_a, d.unit_b)));
     Ok(BlockDetail {
-        block: block.ok_or(Error::NotFound("The block"))?,
+        block: block.ok_or(Error::NotFound("Blok"))?,
         units,
         duplicates,
     })
@@ -375,7 +375,7 @@ pub async fn settle_duplicate(
     .fetch_one(&cx.db)
     .await?;
     if a == b || count != 2 {
-        return Err(Error::NotFound("The unit"));
+        return Err(Error::NotFound("Unit"));
     }
     let mut tx = cx.db.begin().await?;
     match remove.map(|id| units.remove(&id)) {
@@ -383,7 +383,7 @@ pub async fn settle_duplicate(
             let identity = unit.identity.clone();
             revise(cx, &mut tx, actor, &unit, unit.size, &identity, false).await?;
         }
-        Some(None) => return Err(Error::NotFound("The unit")),
+        Some(None) => return Err(Error::NotFound("Unit")),
         None => {
             sqlx::query!(
                 "INSERT INTO listing.distinct_pair (unit_a, unit_b, decided_by) VALUES ($1, $2, $3)
@@ -414,11 +414,11 @@ pub async fn set_block_status(
         BlockStatus::Approved => &["diajukan"],
         BlockStatus::Returned => &["diajukan", "disahkan"],
         BlockStatus::NotStarted | BlockStatus::InProgress => {
-            return invalid("This status is set automatically.");
+            return invalid("Status ini diatur otomatis.");
         }
     };
     if to == BlockStatus::Returned && note.is_empty() {
-        return invalid("Write down what needs to be fixed.");
+        return invalid("Tulis apa yang perlu diperbaiki.");
     }
     let from: Vec<String> = from.iter().map(|s| (*s).to_owned()).collect();
     let done = sqlx::query!(
@@ -435,7 +435,7 @@ pub async fn set_block_status(
     .await?;
     if done.rows_affected() == 0 {
         return conflict(
-            "The status of this block has changed or no units are listed yet. Reload the page.",
+            "Status blok ini sudah berubah atau belum ada unit yang didaftar. Muat ulang halaman.",
         );
     }
     Ok(())
@@ -465,7 +465,7 @@ pub async fn freeze(cx: &Cx, actor: Actor, campaign: Uuid) -> Result<Frame> {
     .await?;
     if !open.is_empty() {
         return conflict(format!(
-            "The listing of these blocks has not been approved yet: {}.",
+            "Listing di blok ini belum disahkan: {}.",
             open.join(", ")
         ));
     }
@@ -477,7 +477,7 @@ pub async fn freeze(cx: &Cx, actor: Actor, campaign: Uuid) -> Result<Frame> {
     .fetch_all(&mut *tx)
     .await?;
     if units.is_empty() {
-        return conflict("There are no units to freeze yet.");
+        return conflict("Belum ada unit untuk dibekukan.");
     }
     let mut hash = Sha256::new();
     for u in &units {
@@ -499,7 +499,7 @@ pub async fn freeze(cx: &Cx, actor: Actor, campaign: Uuid) -> Result<Frame> {
     )
     .execute(&mut *tx)
     .await
-    .map_err(unique("Someone else is freezing the frame. Reload the page."))?;
+    .map_err(unique("Kerangka sedang dibekukan orang lain. Muat ulang halaman."))?;
     let ids: Vec<Uuid> = units.iter().map(|u| u.id).collect();
     sqlx::query!(
         "INSERT INTO listing.frame_unit (frame_id, position, unit_id, revision, code, region_code, stratum, size)
@@ -513,12 +513,12 @@ pub async fn freeze(cx: &Cx, actor: Actor, campaign: Uuid) -> Result<Frame> {
     tx.commit().await?;
     let mut all = frames(cx, campaign).await?;
     all.retain(|f| f.id == id);
-    all.pop().ok_or(Error::NotFound("The frame"))
+    all.pop().ok_or(Error::NotFound("Kerangka"))
 }
 
 pub async fn frame_units(cx: &Cx, campaign: Uuid, frame: Uuid) -> Result<Vec<FrameUnit>> {
     if !frames(cx, campaign).await?.iter().any(|f| f.id == frame) {
-        return Err(Error::NotFound("The frame"));
+        return Err(Error::NotFound("Kerangka"));
     }
     Ok(sqlx::query_as!(
         FrameUnit,

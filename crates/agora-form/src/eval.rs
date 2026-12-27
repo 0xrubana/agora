@@ -9,6 +9,7 @@ use serde_json::Value;
 use crate::check::{CExpr, Form, Segment, Ty, status_label};
 use crate::date;
 use crate::expr::Op;
+use crate::limits;
 use crate::model::*;
 
 /// Answers of one document. Keys are stable IDs, so codes may be renamed between versions.
@@ -79,7 +80,7 @@ pub(crate) struct Eval<'a> {
     /// Values per variable, then per row.
     pub vals: Vec<Vec<Val>>,
     pub shown: Vec<Vec<Show>>,
-    /// (variable, row, message) for answers that cannot be read.
+    /// (variable, row, message) for answers that cannot be read or do not fit.
     pub problems: Vec<(usize, usize, String)>,
     pub fired: Vec<Fired>,
     rows: Vec<HashMap<&'a str, usize>>,
@@ -173,7 +174,16 @@ impl<'a> Eval<'a> {
             let val = match &checked.formula {
                 Some(formula) => self.expr(formula, row),
                 None => match self.read(var, row) {
-                    Ok(val) => val,
+                    Ok(val) => {
+                        // The value is kept, so questions that depend on it stay in place.
+                        if let Val::Known(known) = &val
+                            && let Some(problem) =
+                                limits::answer_problem(&form.model.variables[var], known)
+                        {
+                            self.problems.push((var, row, problem));
+                        }
+                        val
+                    }
                     Err(problem) => {
                         self.problems.push((var, row, problem));
                         Val::Unanswered
@@ -196,7 +206,7 @@ impl<'a> Eval<'a> {
             None | Some(Answer::Value(Value::Null)) => return Ok(Val::Unanswered),
             Some(Answer::Status(status)) => {
                 if !v.special_statuses.contains(status) {
-                    return Err("This status is not available for this question.".into());
+                    return Err("Status ini tidak tersedia untuk pertanyaan ini.".into());
                 }
                 return Ok(match status.as_str() {
                     "tidak_berlaku" => Val::NotApplicable,
@@ -214,28 +224,28 @@ impl<'a> Eval<'a> {
             (_, Value::Array(items)) if items.is_empty() => return Ok(Val::Unanswered),
             (Ty::Num, value) => {
                 let Some(n) = value.as_f64().filter(|n| n.is_finite()) else {
-                    return Err("Enter a number.".into());
+                    return Err("Isi dengan bilangan.".into());
                 };
                 if v.data_type == DataType::Integer && n.fract() != 0.0 {
-                    return Err("Enter a whole number.".into());
+                    return Err("Isi dengan bilangan bulat.".into());
                 }
                 V::Num(n)
             }
             (Ty::Text, Value::String(text)) => V::Text(text.trim().into()),
             (Ty::Date, Value::String(text)) => match date::parse(text) {
                 Some(day) => V::Date(day),
-                None => return Err("The date is not valid.".into()),
+                None => return Err("Tanggal tidak valid.".into()),
             },
             (Ty::Choice(list), value) => match value.as_i64().filter(|c| has_code(list, *c)) {
                 Some(code) => V::Num(code as f64),
-                None => return Err("This option is not in the list.".into()),
+                None => return Err("Pilihan ini tidak ada di daftar.".into()),
             },
             (Ty::Multi(list), Value::Array(items)) => {
                 let codes: Option<Vec<i64>> = items
                     .iter()
                     .map(|i| i.as_i64().filter(|c| has_code(list, *c)))
                     .collect();
-                V::Multi(codes.ok_or("Some options are not in the list.")?)
+                V::Multi(codes.ok_or("Ada pilihan yang tidak ada di daftar.")?)
             }
             (Ty::Ref(roster), Value::String(key)) => {
                 let target = self.rows[roster].get(key.as_str()).copied();
@@ -243,13 +253,13 @@ impl<'a> Eval<'a> {
                     Some(target) => V::Row(target),
                     None => {
                         return Err(
-                            "The earlier selection no longer qualifies. Choose again.".into()
+                            "Yang dipilih sebelumnya tidak sesuai lagi. Pilih ulang.".into()
                         );
                     }
                 }
             }
             (Ty::Opaque, Value::Object(_) | Value::String(_)) => V::Opaque,
-            _ => return Err("The answer has the wrong form.".into()),
+            _ => return Err("Bentuk jawaban tidak sesuai.".into()),
         };
         Ok(Val::Known(known))
     }

@@ -97,17 +97,17 @@ pub struct Saved {
 
 #[derive(Debug, thiserror::Error)]
 pub enum FormError {
-    #[error("The questionnaire was not found.")]
+    #[error("Kuesioner tidak ditemukan.")]
     NotFound,
     #[error("{0}")]
     Invalid(String),
-    #[error("The questionnaire code is already in use.")]
+    #[error("Kode kuesioner sudah dipakai.")]
     CodeTaken,
-    #[error("This questionnaire was changed elsewhere. Reload before continuing.")]
+    #[error("Kuesioner ini sudah diubah di tempat lain. Muat ulang sebelum melanjutkan.")]
     Stale,
-    #[error("A published version cannot be changed.")]
+    #[error("Versi yang sudah terbit tidak bisa diubah.")]
     Published,
-    #[error("There is still an unpublished draft.")]
+    #[error("Masih ada draf yang belum terbit.")]
     DraftExists,
     #[error(transparent)]
     Database(#[from] sqlx::Error),
@@ -119,7 +119,7 @@ impl From<FormError> for agora_iam::Error {
     fn from(error: FormError) -> Self {
         use agora_iam::Error;
         match error {
-            FormError::NotFound => Error::NotFound("The questionnaire"),
+            FormError::NotFound => Error::NotFound("Kuesioner"),
             FormError::Invalid(message) => Error::Invalid(message),
             FormError::Database(e) => Error::Database(e),
             FormError::Internal(message) => Error::Internal(message),
@@ -208,14 +208,14 @@ pub async fn create(db: &PgPool, actor: Actor, new: NewForm) -> Result<FormDetai
     let title = new.title.trim();
     if !agora_form::is_valid_code(code) {
         return Err(FormError::Invalid(
-            "A code may only contain letters, digits, and underscores, must start with a letter, and must not be \
-                 a keyword."
+            "Kode hanya boleh berisi huruf, angka, dan garis bawah, diawali huruf, dan bukan \
+             kata kunci."
                 .to_owned(),
         ));
     }
     if title.is_empty() || title.chars().count() > 200 || title.contains(char::is_control) {
         return Err(FormError::Invalid(
-            "A title is required, with at most 200 characters.".to_owned(),
+            "Judul wajib diisi, maksimal 200 karakter.".to_owned(),
         ));
     }
     let source = match new.template {
@@ -321,7 +321,7 @@ pub async fn save_draft(
 ) -> Result<Saved, FormError> {
     if draft.source.len() > MAX_SOURCE || draft.source.contains('\0') {
         return Err(FormError::Invalid(
-            "The questionnaire text is too large or contains invalid characters.".to_owned(),
+            "Teks kuesioner terlalu besar atau berisi karakter yang tidak sah.".to_owned(),
         ));
     }
     let head = inspect(draft.source.clone(), None).await?.header;
@@ -409,12 +409,12 @@ pub async fn publish(
 fn not_ready(result: &Checked, code: &str, number: i32) -> Option<String> {
     let empty = |f: &agora_form::Form| f.model.blocks.iter().all(|b| b.questions.is_empty());
     if result.form.as_ref().is_some_and(empty) {
-        return Some("The questionnaire has no questions yet.".to_owned());
+        return Some("Kuesioner ini belum punya pertanyaan.".to_owned());
     }
     let mut errors = result.problems.iter().filter(|m| m.level == Level::Error);
     if let Some(first) = errors.next() {
         return Some(format!(
-            "Cannot publish yet: {} errors remain. Line {}: {}",
+            "Belum bisa terbit: masih ada {} galat. Baris {}: {}",
             errors.count() + 1,
             first.line,
             first.message
@@ -422,16 +422,16 @@ fn not_ready(result: &Checked, code: &str, number: i32) -> Option<String> {
     }
     if let Some(test) = result.scenarios.iter().find(|u| !u.passed) {
         return Some(format!(
-            "Cannot publish yet: scenario \"{}\" does not pass.",
+            "Belum bisa terbit: skenario \"{}\" tidak lulus.",
             test.name
         ));
     }
     let head = result.header.as_ref()?;
     if head.code != code {
-        return Some(format!("The questionnaire code must stay \"{code}\"."));
+        return Some(format!("Kode kuesioner harus tetap \"{code}\"."));
     }
     if i64::from(head.version) != i64::from(number) {
-        return Some(format!("The version number in the text must be {number}."));
+        return Some(format!("Nomor versi di teks harus {number}."));
     }
     None
 }

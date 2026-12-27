@@ -118,23 +118,23 @@ fn errors_are_reported_in_place() {
     for (source, message) in [
         (
             "kuesioner x versi 1 {\n  blok b \"B\n}".to_owned(),
-            "2: This text is not closed",
+            "2: Teks ini belum ditutup",
         ),
         (
             "kuesioner umum versi 1 {}".to_owned(),
-            "1: \"umum\" is a keyword",
+            "1: \"umum\" adalah kata kunci",
         ),
         (
             small("a teks \"A\"", q, ""),
-            "confidentiality level of \"a\" is not set",
+            "Tingkat kerahasiaan \"a\" belum diisi",
         ),
         (
             small("a teks \"A\" umum", "a \"A\" jika a > 3", ""),
-            "between text and a number",
+            "antara teks dan bilangan",
         ),
         (
             small("a teks \"A\" umum", "a \"A\" jika aa = \"x\"", ""),
-            "Did you mean \"a\"?",
+            "Maksudnya \"a\"?",
         ),
         (
             small(
@@ -142,31 +142,31 @@ fn errors_are_reported_in_place() {
                 "a \"A\" c \"C\" jika a = 3",
                 "",
             ),
-            "not in the list \"yt\"",
+            "Bukan kode yang ada di daftar \"yt\"",
         ),
         (
             small("a bulat \"A\" umum", "a \"A\" jika a", ""),
-            "yes/no condition is needed",
+            "perlu kondisi ya atau tidak",
         ),
         (
             small("a teks \"A\" umum boleh entah", q, ""),
-            "Status \"entah\" does not exist",
+            "Status \"entah\" belum ada",
         ),
         (
             small("a teks \"A\" umum", "a \"A\" a \"A\"", ""),
-            "already asked elsewhere",
+            "sudah ditanyakan di tempat lain",
         ),
         (
             small("a teks \"A\" umum a teks \"A\" umum", q, ""),
-            "Variable code \"a\" is already in use",
+            "Kode variabel \"a\" sudah dipakai",
         ),
         (
             small("a bulat \"A\" umum b bulat \"B\" umum = a / 2", q, ""),
-            "Use the type desimal",
+            "Pakai tipe desimal",
         ),
         (
             small("a teks \"A\" umum", "a \"A {zz}\"", ""),
-            "Variable \"zz\" does not exist",
+            "Variabel \"zz\" belum ada",
         ),
         (
             small(
@@ -174,11 +174,11 @@ fn errors_are_reported_in_place() {
                 q,
                 "rule { R1 galat ganda(a) pada a saat kirim \"x\" }",
             ),
-            "must be \"di server\"",
+            "harus \"di server\"",
         ),
         (
             small("a bulat \"A\" umum", q, "uji \"u\" { isi { a \"x\" } }"),
-            "does not fit \"a\"",
+            "tidak cocok untuk \"a\"",
         ),
         (
             small(
@@ -186,15 +186,15 @@ fn errors_are_reported_in_place() {
                 q,
                 "",
             ),
-            "needs one \"daftar r\" block",
+            "perlu satu blok \"daftar r\"",
         ),
         (
             small("a bulat \"A\" umum = b b bulat \"B\" umum = a", "", ""),
-            "Circular reference: a → b → a",
+            "melingkar: a → b → a",
         ),
         (
             small("a bulat \"A\" umum", "a \"A\" jika 1 < a < 3", ""),
-            "cannot be chained",
+            "tidak bisa dirangkai",
         ),
     ] {
         let found = errors(&source);
@@ -229,7 +229,7 @@ fn extreme_formulas_are_rejected_quickly() {
     ] {
         let source = small("a bulat \"A\" umum", &format!("a \"A\" jika {formula}"), "");
         let found = &errors(&source)[0];
-        let expected = ["too long", "nested too deeply", "inside another jumlah"];
+        let expected = ["terlalu panjang", "terlalu bertumpuk", "di dalam jumlah"];
         assert!(expected.iter().any(|e| found.contains(e)), "{found}");
     }
     // A long chain of conditions is valid and must not exhaust the stack.
@@ -312,7 +312,7 @@ fn broken_references_must_be_chosen_again() {
 
     let broken = view(&form, &answers(1), position);
     assert_eq!(broken.messages.len(), 1);
-    assert!(broken.messages[0].text.contains("Choose again"));
+    assert!(broken.messages[0].text.contains("Pilih ulang"));
     assert!(!broken.can_submit);
 }
 
@@ -397,7 +397,7 @@ fn version_changes_are_checked() {
     let found = changes(&renamed);
     assert_eq!(found.len(), 1);
     assert_eq!(found[0].0, Level::Warning);
-    assert!(found[0].1.contains("add \"id v_air_minum\""));
+    assert!(found[0].1.contains("tambahkan \"id v_air_minum\""));
     let kept = renamed.replace(
         "sumber_minum pilihan sumber_air",
         "sumber_minum pilihan sumber_air id v_air_minum",
@@ -408,11 +408,11 @@ fn version_changes_are_checked() {
     assert!(
         retyped
             .iter()
-            .any(|(t, m)| *t == Level::Error && m.contains("changed from teks"))
+            .any(|(t, m)| *t == Level::Error && m.contains("berubah dari teks"))
     );
     let relabeled = changes(&EXAMPLE.replace("5 \"Lainnya\" }\n\n", "5 \"Hujan\" }\n\n"));
     assert!(
-        relabeled.iter().any(|(_, m)| m.contains("label of code 5")),
+        relabeled.iter().any(|(_, m)| m.contains("Label kode 5")),
         "{relabeled:?}"
     );
 }
@@ -476,4 +476,126 @@ fn an_empty_form_previews_but_cannot_be_published() {
         print(&result.form.unwrap().model).matches("blok").count(),
         1
     );
+}
+
+#[test]
+fn width_and_range_are_checked_for_every_answer() {
+    let source = small(
+        "harga bulat lebar 7 min 500 maks 2000000 satuan \"rupiah\" \"Harga\" umum
+         suhu desimal lebar 4,1 min -40 \"Suhu\" umum
+         kode_pos teks lebar 5 \"Kode pos\" umum
+         lebar bulat \"Lebar jalan\" umum
+         min pilihan yt \"Min\" umum",
+        "harga \"Harga?\" wajib suhu \"Suhu?\" kode_pos \"Kode pos?\" lebar \"Lebar?\" min \"Min?\"",
+        "",
+    );
+    let form = form(&source);
+    let again = check(&print(&form.model), None).form.unwrap();
+    assert_eq!(print(&again.model), print(&form.model));
+    assert_eq!(again.model.variables[1].min, Some(-40.0));
+
+    let text = |id: &str, value: Value| {
+        let view = view(&form, &json!({"values": {id: {"value": value}}}), json!({}));
+        let texts: Vec<String> = view.messages.into_iter().map(|m| m.text).collect();
+        texts.join("|")
+    };
+    let range = "Isi angka 500 sampai 2.000.000.";
+    assert_eq!(text("v_harga", json!(499)), range);
+    assert_eq!(text("v_harga", json!(2_000_001)), range);
+    assert_eq!(text("v_harga", json!(500)), "");
+    assert_eq!(text("v_harga", json!(2_000_000)), "");
+    assert_eq!(
+        text("v_suhu", json!(-40.5)),
+        "Isi angka paling sedikit -40."
+    );
+    let digits = "Paling banyak 3 angka sebelum koma dan 1 angka sesudahnya.";
+    assert_eq!(text("v_suhu", json!(36.55)), digits);
+    assert_eq!(text("v_suhu", json!(1000)), digits);
+    assert_eq!(text("v_suhu", json!(0.5)), "");
+    assert_eq!(
+        text("v_kode_pos", json!("133301")),
+        "Paling banyak 5 huruf."
+    );
+    assert_eq!(text("v_kode_pos", json!("13330")), "");
+
+    let price = |n: i64| {
+        view(
+            &form,
+            &json!({"values": {"v_harga": {"value": n}}}),
+            json!({}),
+        )
+    };
+    assert!(price(1000).can_submit);
+    assert!(!price(100).can_submit);
+    assert_eq!((price(100).missing, price(100).blocks[0].errors), (0, 1));
+}
+
+#[test]
+fn impossible_widths_and_ranges_are_rejected() {
+    for (vars, expected) in [
+        ("a bulat min 5 maks 1 \"A\" umum", "lebih besar dari maks"),
+        (
+            "a teks min 5 \"A\" umum",
+            "hanya untuk tipe bulat dan desimal",
+        ),
+        ("a desimal lebar 8 \"A\" umum", "lebar 8,2"),
+        ("a desimal lebar 2,3 \"A\" umum", "tidak boleh melebihinya"),
+        ("a bulat lebar 16 \"A\" umum", "1 sampai 15"),
+        ("a teks lebar 0 \"A\" umum", "1 sampai 10000"),
+        ("a tanggal lebar 5 \"A\" umum", "hanya untuk tipe teks"),
+        ("a bulat lebar 2.5 \"A\" umum", "bilangan bulat"),
+    ] {
+        let found = errors(&small(vars, "a \"A?\"", ""));
+        assert!(
+            found.iter().any(|e| e.contains(expected)),
+            "{vars}: {found:?}"
+        );
+    }
+}
+
+#[test]
+fn a_stricter_range_in_a_new_version_is_a_warning() {
+    let version = |limits: &str| small(&format!("a bulat {limits} \"A\" umum"), "a \"A?\"", "");
+    let warned = |old: &str, new: &str| {
+        let found = check(&version(new), Some(&version(old))).problems;
+        assert!(found.iter().all(|p| p.level == Level::Warning));
+        found.iter().any(|p| p.message.contains("lebih ketat"))
+    };
+    assert!(warned("", "maks 10"));
+    assert!(warned("lebar 5 min 0", "lebar 4 min 0"));
+    assert!(!warned("lebar 3 min 0 maks 10", "lebar 4 min -1 maks 20"));
+}
+
+#[test]
+fn a_parallel_block_shows_every_row() {
+    let source = |order: &str| {
+        format!(
+            "kuesioner x versi 1 {{ variabel {{ roster art \"Anggota\" label nama {{
+               nama teks \"Nama\" umum umur bulat \"Umur\" umum kerja teks \"Kerja\" umum }} }}
+             blok a \"A\" daftar art {order} {{ nama \"Nama?\" umur \"Umur {{nama}}?\" wajib
+               kerja \"Kerja {{nama}}?\" jika umur >= 15 }} }}"
+        )
+    };
+    let answers = json!({"rows": {"r_art": [
+        {"key": "1", "values": {"v_nama": {"value": "Ani"}, "v_umur": {"value": 40}}},
+        {"key": "2", "values": {"v_nama": {"value": "Budi"}, "v_umur": {"value": 3}}}]}});
+    let parallel = form(&source("paralel"));
+    assert!(print(&parallel.model).contains("daftar art paralel {"));
+    let grid = view(&parallel, &answers, json!({})).active.unwrap().grid;
+    let texts = |row: usize| -> Vec<&str> {
+        grid[row]
+            .questions
+            .iter()
+            .map(|q| q.text.as_str())
+            .collect()
+    };
+    assert_eq!(texts(0), ["Nama?", "Umur Ani?", "Kerja Ani?"]);
+    assert_eq!(texts(1), ["Nama?", "Umur Budi?"]);
+
+    for order in ["", "serial"] {
+        let serial = form(&source(order));
+        assert!(!print(&serial.model).contains("serial"));
+        let active = view(&serial, &answers, json!({})).active.unwrap();
+        assert_eq!((active.grid.len(), active.questions.len()), (0, 3));
+    }
 }

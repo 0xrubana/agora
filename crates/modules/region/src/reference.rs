@@ -44,18 +44,18 @@ pub async fn import_reference(
     title: &str,
     csv: &str,
 ) -> Result<ReferenceList> {
-    let code = line(code, "Code", 32)?.to_lowercase();
-    let title = line(title, "Title", 200)?;
+    let code = line(code, "Kode", 32)?.to_lowercase();
+    let title = line(title, "Judul", 200)?;
     let rows = read_csv(csv, &["kode", "label"], 50_000)?;
     let mut errors = RowErrors::default();
     let mut seen = HashSet::new();
     for row in &rows {
         if row.get("kode").is_empty() || row.get("label").is_empty() {
-            errors.push(row.number, "kode and label are required");
+            errors.push(row.number, "kode dan label wajib diisi");
         } else if !seen.insert(row.get("kode")) {
             errors.push(
                 row.number,
-                format!("code {} appears twice", row.get("kode")),
+                format!("kode {} muncul dua kali", row.get("kode")),
             );
         }
     }
@@ -92,7 +92,7 @@ pub async fn import_reference(
     lists
         .into_iter()
         .find(|l| l.code == code)
-        .ok_or(Error::NotFound("The classification"))
+        .ok_or(Error::NotFound("Klasifikasi"))
 }
 
 pub async fn search_reference(

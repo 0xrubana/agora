@@ -81,7 +81,7 @@ pub struct Settle {
 /// Blocks listed in this stage: the selected blocks, or every block in its work area.
 async fn codes(state: &AppState, stage: &StageInfo) -> Result<Vec<String>, ApiError> {
     if stage.kind != StageKind::Listing {
-        return Err(Error::Conflict("This stage is not a listing stage.".into()).into());
+        return Err(Error::Conflict("Tahap ini bukan tahap listing.".into()).into());
     }
     if let Some(chosen) = agora_sample::selected_blocks(&state.cx, stage.campaign_id).await? {
         return Ok(chosen);
@@ -136,7 +136,7 @@ async fn open(
 ) -> Result<Access, ApiError> {
     let stage = agora_campaign::stage_info(&state.cx, member.0.org_id, id).await?;
     if !codes(state, &stage).await?.iter().any(|c| c == region) {
-        return Err(Error::NotFound("The block").into());
+        return Err(Error::NotFound("Blok").into());
     }
     let own = agora_assignment::blocks_of(&state.cx, id, Some(member.0.id)).await?;
     let holder =
@@ -205,7 +205,7 @@ async fn assign(
         .any(|r| !allowed.contains(r) || !agora_iam::covers(&reach, r))
     {
         return Err(
-            Error::Invalid("Some blocks are outside this stage or your scope.".into()).into(),
+            Error::Invalid("Ada blok di luar tahap ini atau jangkauan Anda.".into()).into(),
         );
     }
     let (regions, to) = (&body.regions, body.to);
@@ -245,7 +245,7 @@ async fn holder(
 ) -> Result<Access, ApiError> {
     let access = open(state, member, id, region).await?;
     if !access.holder {
-        return Err(Error::Conflict("This block is not assigned to you.".into()).into());
+        return Err(Error::Conflict("Blok ini tidak ditugaskan kepada Anda.".into()).into());
     }
     access.stage.require_running()?;
     Ok(access)
@@ -266,8 +266,7 @@ async fn set_status(
         let access = open(&state, &member, id, &region).await?;
         if !access.reviewer || access.holder {
             return Err(Error::Conflict(
-                "A listing must be approved by someone other than the person who filled it in."
-                    .into(),
+                "Listing harus disahkan orang lain, bukan pengisinya.".into(),
             )
             .into());
         }

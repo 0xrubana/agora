@@ -149,7 +149,7 @@ pub struct Access {
 pub async fn open(state: &AppState, member: &Member, id: Uuid) -> Result<Access, ApiError> {
     let document = agora_response::get(&state.cx, id).await?;
     if document.org_id != member.0.org_id {
-        return Err(Error::NotFound("The document").into());
+        return Err(Error::NotFound("Dokumen").into());
     }
     let holder = document.holder == Some(member.0.id) && member.0.has_role(Role::FieldWorker);
     let reach = agora_iam::reach(&state.cx, &member.0, &READERS, document.campaign_id).await;
@@ -288,7 +288,7 @@ async fn holder(
 ) -> Result<(Document, Author), ApiError> {
     let access = open(state, member, id).await?;
     if !access.holder {
-        return Err(Error::Conflict("This document is held by someone else.".into()).into());
+        return Err(Error::Conflict("Dokumen ini sedang dipegang orang lain.".into()).into());
     }
     let stage = agora_campaign::find_stage(&state.cx, access.document.stage_id).await?;
     stage.require_running()?;
@@ -398,7 +398,7 @@ async fn review(
     }
     if access.document.status == Status::Final && !member.0.has_role(Role::CampaignManager) {
         return Err(Error::Conflict(
-            "A final document can only be reopened by a campaign manager.".into(),
+            "Dokumen final hanya bisa dibuka kembali oleh manajer kegiatan.".into(),
         )
         .into());
     }
@@ -439,7 +439,7 @@ async fn replace(
     let document = open(&state, &member, id).await?.document;
     let draw = agora_sample::stage_draw(&state.cx, document.stage_id).await?;
     let (Some(draw), Some(unit)) = (draw, document.unit_id) else {
-        return Err(Error::Conflict("This document is not part of the sample.".into()).into());
+        return Err(Error::Conflict("Dokumen ini bukan bagian dari sampel.".into()).into());
     };
     let actor = Actor::from(&member.0);
     agora_sample::request_replacement(&state.cx, actor, draw, unit, &body.reason).await?;

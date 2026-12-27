@@ -160,6 +160,6 @@ impl<'de> Deserialize<'de> for Expr {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
         let text = String::deserialize(deserializer)?;
         crate::parser::parse_expr(&text)
-            .map_err(|d| D::Error::custom(format!("formula \"{text}\": {}", d.message)))
+            .map_err(|d| D::Error::custom(format!("rumus \"{text}\": {}", d.message)))
     }
 }

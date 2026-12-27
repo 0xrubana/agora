@@ -121,6 +121,18 @@ impl Printer<'_> {
             }
             _ => {}
         }
+        if let Some(width) = v.width {
+            write!(out, " lebar {width}")?;
+            if let Some(decimals) = v.decimals {
+                write!(out, ",{decimals}")?;
+            }
+        }
+        if let Some(min) = v.min {
+            write!(out, " min {min}")?;
+        }
+        if let Some(max) = v.max {
+            write!(out, " maks {max}")?;
+        }
         if let Some(unit) = &v.unit {
             write!(out, " satuan {}", quote(unit))?;
         }
@@ -154,6 +166,9 @@ impl Printer<'_> {
             (Some(roster), Some(BlockMode::ListRows)) => write!(out, " daftar {roster}")?,
             (Some(roster), _) => write!(out, " untuk setiap {roster}")?,
             _ => {}
+        }
+        if block.roster.is_some() && block.fill_order == FillOrder::Parallel {
+            write!(out, " paralel")?;
         }
         writeln!(out, " {{")?;
         for q in &block.questions {
